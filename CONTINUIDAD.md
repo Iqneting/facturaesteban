@@ -144,3 +144,8 @@ niño de 10 años pueda facturar». Se rediseñó solo la experiencia en
   sin sticky. Sin cambios de lógica/textos/onclick. Probado:
   `node --check` OK, llaves CSS balanceadas, sin
   `alert()`/`confirm()`/`<select>`. No subido a GitHub en este ajuste.
+- 2026-12-28: Guillermo pidió sin degradados («no me gusta»): se quitaron
+  los 41 `gradient` del CSS y quedaron colores planos premium (azul sólido
+  #1764A5, verde sólido, blanco/gris claro, iconos planos). Sin cambios de
+  lógica/textos/onclick. Probado: grep `gradient` = 0, `node --check` OK,
+  sin `alert()`/`confirm()`/`<select>`. No subido a GitHub en este ajuste.

@@ -166,13 +166,11 @@ header('X-Content-Type-Options: nosniff');
   @keyframes brillo{from{transform:translateX(-130%) skewX(-18deg)}to{transform:translateX(230%) skewX(-18deg)}}
   @keyframes flotar{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
   @keyframes pulsoModal{0%{transform:scale(.992)}55%{transform:scale(1.004)}100%{transform:scale(1)}}
-  @keyframes gradienteHero{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
 
   .hero{animation:entrar .55s cubic-bezier(.22,1,.36,1) both;position:relative;overflow:hidden}
   .hero::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;
-    background:linear-gradient(90deg,#1764A5,#1e9e6a,#f9ab00,#ea4335,#4285f4,#1764A5);
-    background-size:220% 100%;animation:gradienteHero 7s ease infinite}
-  .logo{background:linear-gradient(140deg,#1d7cc4,#1764A5 55%,#0f4c7e);
+    background:#1764A5}
+  .logo{background:#1764A5;
     box-shadow:0 10px 22px rgba(23,100,165,.32);animation:flotar 4.5s ease-in-out infinite}
   .grid .card{animation:entrar .55s cubic-bezier(.22,1,.36,1) both;
     transition:transform .22s ease,box-shadow .22s ease}
@@ -194,7 +192,7 @@ header('X-Content-Type-Options: nosniff');
     transition:transform .16s ease,box-shadow .22s ease,background-color .2s ease,border-color .2s ease,color .2s ease}
   .btn,.btn-grande{position:relative;overflow:hidden}
   .btn::after,.btn-grande::after{content:"";position:absolute;top:0;bottom:0;width:45%;
-    background:linear-gradient(90deg,transparent,rgba(255,255,255,.42),transparent);
+    background:rgba(255,255,255,.35);
     transform:translateX(-130%) skewX(-18deg);pointer-events:none}
   .btn:active,.btn-grande:active,.chip:active,.tab:active,.cantidad button:active,
   .mini-cantidad button:active,.cliente-elegido:active{transform:scale(.955)}
@@ -227,7 +225,7 @@ header('X-Content-Type-Options: nosniff');
     stroke-dasharray:60;stroke-dashoffset:60;animation:dibujarPalomita .45s ease-out .5s forwards}
 
   /* E-ticket que entra y QR que hace pop */
-  .ticket{background:linear-gradient(180deg,#ffffff,#f2f8fc);border:1.5px dashed #b9d4e8;
+  .ticket{background:#ffffff;border:1.5px dashed #b9d4e8;
     border-radius:22px;padding:20px 16px 8px;animation:ticketEntra .65s cubic-bezier(.22,1.25,.36,1) both}
   .ticket .qr{animation:pop .6s cubic-bezier(.22,1.5,.36,1) .3s both;
     filter:drop-shadow(0 10px 20px rgba(15,76,126,.16))}
@@ -237,7 +235,7 @@ header('X-Content-Type-Options: nosniff');
   .ok.exito{animation:pop .45s cubic-bezier(.22,1.4,.36,1) both;text-align:center;font-size:16px}
   #confeti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:90}
   .punto-vuelo{position:fixed;width:20px;height:20px;border-radius:50%;z-index:80;pointer-events:none;
-    background:radial-gradient(circle at 35% 30%,#7ee2b0,#1e9e6a 65%);box-shadow:0 8px 18px rgba(30,158,106,.45);
+    background:#1e9e6a;box-shadow:0 8px 18px rgba(30,158,106,.45);
     transition:transform .62s cubic-bezier(.3,-.15,.35,1),opacity .62s ease}
 
   @media (prefers-reduced-motion: reduce){
@@ -253,7 +251,7 @@ header('X-Content-Type-Options: nosniff');
   h1{font-size:22px}.sub{font-size:13px;margin-top:2px}
   .badge{padding:7px 11px;font-size:12px}
   body[data-vista="inicio"] .tabs,body[data-vista="vender"] .tabs{display:none}
-  .hero-vender{background:linear-gradient(135deg,#1d7cc4,#1764A5 55%,#0f4c7e);color:#fff;
+  .hero-vender{background:#1764A5;color:#fff;
     border-radius:28px;box-shadow:0 16px 36px rgba(23,100,165,.30);padding:20px;
     animation:entrar .55s cubic-bezier(.22,1,.36,1) both;position:relative;overflow:hidden}
   .hero-vender .etiqueta{color:rgba(255,255,255,.82)}
@@ -382,10 +380,7 @@ header('X-Content-Type-Options: nosniff');
     --luz:inset 0 1px 0 rgba(255,255,255,.9);
     --borde-fino:rgba(15,76,126,.10);
   }
-  body{background:
-    radial-gradient(900px 480px at 85% -120px,rgba(23,100,165,.10),transparent 60%),
-    radial-gradient(760px 420px at -160px 18%,rgba(30,158,106,.08),transparent 60%),
-    linear-gradient(180deg,#f7fafc 0%,#eef4f9 100%);
+  body{background:#f2f6fa;
     background-attachment:fixed;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
   h1,h2,h3,.principal{letter-spacing:-.025em}
   .logo{border-radius:16px;box-shadow:0 12px 26px rgba(23,100,165,.34),var(--luz)}
@@ -394,26 +389,26 @@ header('X-Content-Type-Options: nosniff');
 
   /* Tarjetas base premium */
   .card,.item,.panel,.vacio,.producto,.opcion,.tarjeta-cliente{
-    background:linear-gradient(180deg,#ffffff 0%,#fbfdff 100%);
+    background:#ffffff;
     border:1px solid var(--borde-fino);border-radius:26px;
     box-shadow:var(--sombra-suave),var(--luz)}
   .grid .card{padding:18px}
   .grid .card .icono{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;
-    background:linear-gradient(145deg,#eaf3fa,#d8eaf7);box-shadow:var(--luz),0 6px 14px rgba(23,100,165,.12)}
+    background:#e3eff8;box-shadow:var(--luz),0 6px 14px rgba(23,100,165,.12)}
   .grid .card .num{letter-spacing:-.045em;font-variant-numeric:tabular-nums}
-  .avatar{background:linear-gradient(145deg,#eaf3fa,#d3e7f5);border-radius:18px;
+  .avatar{background:#e3eff8;border-radius:18px;
     box-shadow:var(--luz),0 6px 14px rgba(23,100,165,.12)}
   .importe{letter-spacing:-.03em;font-variant-numeric:tabular-nums}
   .estado{border:1px solid rgba(15,23,42,.06)}
   .buscar{border:1px solid var(--borde-fino);border-radius:18px;box-shadow:var(--sombra-suave),var(--luz)}
   .chip{border:1px solid var(--borde-fino);box-shadow:0 1px 2px rgba(15,23,42,.04),var(--luz)}
-  .chip.sel{background:linear-gradient(145deg,#1d7cc4,#1764A5);border-color:transparent;
+  .chip.sel{background:#1764A5;border-color:transparent;
     box-shadow:0 10px 22px rgba(23,100,165,.30),var(--luz)}
   input.campo,textarea.campo{border:1px solid var(--borde-fino);border-radius:16px;
     box-shadow:inset 0 1px 3px rgba(15,23,42,.05)}
-  .btn{background:linear-gradient(145deg,#1d7cc4,#1764A5 60%,#12598f);
+  .btn{background:#1764A5;
     box-shadow:0 10px 22px rgba(23,100,165,.28),var(--luz);border-radius:16px}
-  .btn.verde{background:linear-gradient(145deg,#27b57a,#1e9e6a 60%,#17855a);
+  .btn.verde{background:#1e9e6a;
     box-shadow:0 10px 22px rgba(30,158,106,.30),var(--luz)}
   .btn.sec{background:rgba(255,255,255,.9);border:1px solid var(--borde-fino);
     box-shadow:var(--sombra-suave),var(--luz)}
@@ -421,15 +416,12 @@ header('X-Content-Type-Options: nosniff');
 
   /* Hero VENDER: app millonaria */
   .hero-vender{border-radius:32px;padding:24px;border:1px solid rgba(255,255,255,.18);
-    background:
-      radial-gradient(520px 260px at 92% -60px,rgba(126,226,176,.38),transparent 62%),
-      radial-gradient(460px 300px at -80px 115%,rgba(66,133,244,.42),transparent 62%),
-      linear-gradient(140deg,#1e82cf 0%,#1764A5 52%,#0c4470 100%);
+    background:#1764A5;
     box-shadow:0 24px 52px rgba(15,76,126,.34),0 4px 14px rgba(15,76,126,.20),inset 0 1px 0 rgba(255,255,255,.35)}
   .hero-vender>*{position:relative;z-index:1}
   .hero-vender .monto{letter-spacing:-.05em;font-variant-numeric:tabular-nums;
     text-shadow:0 2px 18px rgba(0,0,0,.18)}
-  .btn-vender{background:linear-gradient(160deg,#2ec27f,#1e9e6a 55%,#147a50);border-radius:24px;
+  .btn-vender{background:#1e9e6a;border-radius:24px;
     box-shadow:0 18px 38px rgba(10,90,55,.42),inset 0 1px 0 rgba(255,255,255,.45),
       inset 0 -2px 0 rgba(0,0,0,.12);letter-spacing:-.02em}
   .btn-vender:active{transform:scale(.975)}
@@ -442,19 +434,19 @@ header('X-Content-Type-Options: nosniff');
     box-shadow:0 12px 24px rgba(15,23,42,.20),inset 0 1px 0 rgba(255,255,255,.45),
       inset 0 -10px 18px rgba(0,0,0,.16)}
   .producto .icono-pos::after{content:"";position:absolute;inset:0;
-    background:linear-gradient(160deg,rgba(255,255,255,.38),transparent 46%)}
+    background:transparent}
   .producto .nombre{font-size:17px;letter-spacing:-.02em;line-height:1.22}
   .producto .meta{align-self:flex-start;display:inline-block;background:#eef4f9;color:#4b6b84;
     border:1px solid rgba(23,100,165,.08);border-radius:999px;padding:4px 10px;
     font-size:11.5px;font-weight:800;letter-spacing:.01em;margin-top:7px}
   .producto .precio{font-size:33px;letter-spacing:-.05em;font-variant-numeric:tabular-nums;line-height:1.05}
-  .producto .agregar{background:linear-gradient(145deg,#eaf3fa,#dceefb);border:1px solid rgba(23,100,165,.12);
+  .producto .agregar{background:#e3eff8;border:1px solid rgba(23,100,165,.12);
     border-radius:16px;box-shadow:var(--luz)}
-  .producto.en-carrito{border-color:transparent;background:linear-gradient(180deg,#fbfffc,#f2fbf6);
+  .producto.en-carrito{border-color:transparent;background:#f2fbf6;
     box-shadow:0 0 0 2.5px var(--verde),0 18px 40px rgba(30,158,106,.20),var(--luz)}
-  .producto .cant-grande{background:linear-gradient(150deg,#2ec27f,#17855a);
+  .producto .cant-grande{background:#1e9e6a;
     box-shadow:0 12px 26px rgba(30,158,106,.45),inset 0 1px 0 rgba(255,255,255,.45)}
-  .producto .cantidad button{background:linear-gradient(145deg,#eaf3fa,#d8eaf7);
+  .producto .cantidad button{background:#e3eff8;
     box-shadow:var(--luz),0 6px 14px rgba(23,100,165,.14);border-radius:17px}
   .producto .cantidad .valor{font-variant-numeric:tabular-nums;letter-spacing:-.03em}
   @media(hover:hover){
@@ -470,47 +462,47 @@ header('X-Content-Type-Options: nosniff');
     border:1px solid rgba(255,255,255,.75);border-radius:28px;
     box-shadow:0 24px 52px rgba(15,23,42,.20),0 4px 14px rgba(15,76,126,.10),var(--luz)}
   .barra-cobro .total-barra .cifra{letter-spacing:-.05em;font-variant-numeric:tabular-nums}
-  .btn-cobrar{background:linear-gradient(160deg,#2ec27f,#1e9e6a 55%,#147a50);border-radius:21px;
+  .btn-cobrar{background:#1e9e6a;border-radius:21px;
     box-shadow:0 16px 34px rgba(30,158,106,.42),inset 0 1px 0 rgba(255,255,255,.45),
       inset 0 -2px 0 rgba(0,0,0,.12);letter-spacing:-.01em}
   .btn-detalle{background:rgba(234,243,250,.9);border:1px solid rgba(23,100,165,.12);box-shadow:var(--luz)}
   .nav-movil{background:rgba(255,255,255,.86);backdrop-filter:blur(18px) saturate(1.5);
     -webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid rgba(255,255,255,.75);
     box-shadow:0 20px 44px rgba(15,23,42,.18),var(--luz)}
-  .nav-movil button.activa{background:linear-gradient(145deg,#1d7cc4,#1764A5)}
+  .nav-movil button.activa{background:#1764A5}
 
   /* Pasos 1-2-3 refinados */
   .pasos{background:rgba(255,255,255,.72);border:1px solid var(--borde-fino);border-radius:999px;
     padding:7px 14px 7px 7px;box-shadow:var(--sombra-suave),var(--luz);backdrop-filter:blur(10px)}
-  .paso .bola{background:linear-gradient(145deg,#eef2f7,#dde6ef);box-shadow:var(--luz)}
-  .paso.activo .bola{background:linear-gradient(145deg,#1d7cc4,#12598f);
+  .paso .bola{background:#e8f0f7;box-shadow:var(--luz)}
+  .paso.activo .bola{background:#1764A5;
     box-shadow:0 10px 22px rgba(23,100,165,.38),inset 0 1px 0 rgba(255,255,255,.4)}
-  .paso.hecho .bola{background:linear-gradient(145deg,#2ec27f,#17855a);
+  .paso.hecho .bola{background:#1e9e6a;
     box-shadow:0 10px 22px rgba(30,158,106,.34),inset 0 1px 0 rgba(255,255,255,.4)}
   .pasos .raya{background:#dde6ef}
-  .pasos .raya.hecha{background:linear-gradient(90deg,#2ec27f,#1e9e6a)}
+  .pasos .raya.hecha{background:#1e9e6a}
 
   /* Cobrar / Facturar: elección premium */
-  .total-gigante{background:linear-gradient(160deg,#eefaf3,#dcf3e7);border:1px solid rgba(30,158,106,.18);
+  .total-gigante{background:#e6f5ec;border:1px solid rgba(30,158,106,.18);
     border-radius:28px;box-shadow:var(--sombra-suave),var(--luz)}
   .total-gigante .cifra{letter-spacing:-.05em;font-variant-numeric:tabular-nums}
   .opcion{border-radius:26px;padding:20px 12px}
   .opcion .ic{width:60px;height:60px;margin:0 auto 9px;border-radius:20px;display:grid;place-items:center;
-    background:linear-gradient(145deg,#eef4f9,#ddeaf4);box-shadow:var(--luz),0 8px 18px rgba(23,100,165,.12)}
-  .opcion.sel{border-color:transparent;background:linear-gradient(180deg,#fbfffc,#effaf3);
+    background:#e8f0f7;box-shadow:var(--luz),0 8px 18px rgba(23,100,165,.12)}
+  .opcion.sel{border-color:transparent;background:#f2fbf6;
     box-shadow:0 0 0 2.5px var(--verde),0 18px 38px rgba(30,158,106,.20),var(--luz)}
-  .opcion.sel .ic{background:linear-gradient(145deg,#dcf3e7,#bde8d2)}
+  .opcion.sel .ic{background:#e6f5ec}
   .tarjeta-cliente{border-radius:24px}
   .tarjeta-cliente .ic{width:52px;height:52px;border-radius:17px;display:grid;place-items:center;
-    background:linear-gradient(145deg,#eaf3fa,#d8eaf7);box-shadow:var(--luz)}
+    background:#e3eff8;box-shadow:var(--luz)}
   .btn-mas{background:rgba(238,244,249,.9);border:1px solid var(--borde-fino);border-radius:18px;
     box-shadow:var(--sombra-suave),var(--luz)}
-  .btn-gigante{background:linear-gradient(160deg,#2ec27f,#1e9e6a 55%,#147a50);border-radius:24px;
+  .btn-gigante{background:#1e9e6a;border-radius:24px;
     box-shadow:0 18px 38px rgba(30,158,106,.40),inset 0 1px 0 rgba(255,255,255,.45),
       inset 0 -2px 0 rgba(0,0,0,.12);letter-spacing:-.01em}
   .btn-volver,.btn-terminar{background:rgba(255,255,255,.92);border:1px solid var(--borde-fino);
     border-radius:20px;box-shadow:var(--sombra-suave),var(--luz)}
-  .btn-terminar{background:linear-gradient(145deg,#eef4f9,#e0ecf5)}
+  .btn-terminar{background:#e8f0f7}
 
   /* Modal premium + pie fijo siempre visible */
   .fondo-modal{background:rgba(10,25,40,.48);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -530,13 +522,13 @@ header('X-Content-Type-Options: nosniff');
 
   /* E-ticket y factura premium */
   .ticket{border:1.5px dashed rgba(23,100,165,.35);border-radius:28px;
-    background:linear-gradient(180deg,#ffffff,#f0f7fc);
+    background:#ffffff;
     box-shadow:var(--sombra-alta),var(--luz)}
   .factura-doc{border:1px solid var(--borde-fino);border-radius:26px;
     box-shadow:var(--sombra-suave),var(--luz)}
   .factura-doc h4{letter-spacing:.02em}
   .ok,.aviso{border-radius:18px;border:1px solid rgba(15,23,42,.05);box-shadow:var(--luz)}
-  .totales{background:linear-gradient(180deg,#f4f8fb,#edf3f8);border:1px solid var(--borde-fino);
+  .totales{background:#f4f8fb;border:1px solid var(--borde-fino);
     border-radius:20px}
   @media(max-width:560px){
     .modal{padding:22px 18px 0}
