@@ -829,6 +829,82 @@ header('X-Content-Type-Options: nosniff');
     .nav-movil,body.modal-abierto .nav-movil{transition:none}
     button:active,.nav-movil button:active{transform:none}
   }
+  /* ===== Scroll y tarjetas: ajuste fino visual (2026-12-28) ===== */
+  html{scroll-padding-top:14px;scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  body{overscroll-behavior-y:none}
+  .app{overflow-x:clip}
+  .productos,.lista,.modal,.chips,.tabs,.resumen-sucursales,.barra-cobro .detalle-carrito{
+    -webkit-overflow-scrolling:touch;scroll-behavior:smooth;overscroll-behavior:contain;
+    scrollbar-width:thin;scrollbar-color:#a9c8df transparent;scroll-padding:8px}
+  .productos::-webkit-scrollbar,.lista::-webkit-scrollbar,.modal::-webkit-scrollbar,
+  .barra-cobro .detalle-carrito::-webkit-scrollbar{width:5px;height:5px}
+  .productos::-webkit-scrollbar-thumb,.lista::-webkit-scrollbar-thumb,
+  .modal::-webkit-scrollbar-thumb,.barra-cobro .detalle-carrito::-webkit-scrollbar-thumb{
+    background:#a9c8df;border-radius:99px;border:1px solid transparent;background-clip:padding-box}
+  .productos::-webkit-scrollbar-thumb:hover,.lista::-webkit-scrollbar-thumb:hover,
+  .modal::-webkit-scrollbar-thumb:hover{background:#7fb0d4;background-clip:padding-box}
+  .chips,.tabs,.resumen-sucursales{scroll-snap-type:x proximity;scroll-padding-left:4px;
+    scrollbar-width:none}
+  .chips::-webkit-scrollbar,.tabs::-webkit-scrollbar,
+  .resumen-sucursales::-webkit-scrollbar{display:none}
+  .chips>* ,.tabs>* ,.resumen-sucursales>*{scroll-snap-align:start}
+  .modal{scroll-padding-bottom:96px}
+  .lista .item,.productos .producto{scroll-margin:8px}
+  .pista-scroll{box-shadow:0 8px 20px rgba(23,100,165,.16);backdrop-filter:blur(8px);
+    -webkit-backdrop-filter:blur(8px);background:rgba(227,239,248,.92);font-size:12.5px;
+    padding:6px 12px;opacity:.96}
+
+  /* Mismo lenguaje en todas las tarjetas: icono en círculo plano suave,
+     título fuerte, dato grande, sombra en capas y aire generoso. */
+  .card,.item,.producto,.opcion,.tarjeta-cliente,.tarjeta-sucursal,.mini-sucursal,.panel{
+    transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .24s ease,border-color .2s ease}
+  .grid .card .icono,.avatar,.opcion .ic,.tarjeta-cliente .ic,
+  .tarjeta-sucursal .emoji-suc,.selector-sucursal .emoji-suc{border-radius:50%}
+  .avatar{width:54px;height:54px;flex-basis:54px;background:#e3eff8;
+    box-shadow:var(--luz),0 7px 16px rgba(23,100,165,.13)}
+  .item{gap:15px}
+  .item .principal{font-weight:900;letter-spacing:-.015em}
+  .item .importe{font-size:20px;font-weight:900}
+  .grid .card .lab{font-weight:850;color:#486176}
+  .mini-sucursal{border:1px solid var(--borde-fino);border-radius:22px;padding:14px 15px;
+    box-shadow:var(--sombra-suave),var(--luz)}
+  .mini-sucursal .monto-suc{font-variant-numeric:tabular-nums}
+  .tarjeta-sucursal{border:1.5px solid var(--borde-fino);box-shadow:var(--sombra-suave),var(--luz)}
+  .tarjeta-sucursal.actual{border-color:transparent;background:#f2fbf6;
+    box-shadow:0 0 0 2.5px var(--verde),0 16px 36px rgba(30,158,106,.17),var(--luz)}
+  .producto .cabecera-pos{padding-top:16px}
+  .producto .emoji-pos{width:76px;height:76px;display:grid;place-items:center;border-radius:50%;
+    background:rgba(255,255,255,.72);box-shadow:var(--luz),0 10px 22px rgba(15,23,42,.13)}
+  #sec-vender .producto .emoji-pos{width:62px;height:62px}
+  .producto .nombre{font-weight:900}
+  .producto .pill{font-size:11px;padding:4px 9px;color:#3f5d75}
+  .producto.en-carrito{box-shadow:0 0 0 3px var(--verde),0 18px 40px rgba(30,158,106,.20),var(--luz)}
+  .opcion.sel{box-shadow:0 0 0 3px var(--verde),0 18px 38px rgba(30,158,106,.20),var(--luz)}
+  button.card:active,button.item:active,button.tarjeta-sucursal:active,
+  button.mini-sucursal:active,button.opcion:active,button.tarjeta-cliente:active{transform:scale(.982)}
+  button.card:focus-visible,button.item:focus-visible,.producto:focus-visible,
+  button.tarjeta-sucursal:focus-visible,button.mini-sucursal:focus-visible,
+  button.opcion:focus-visible,button.tarjeta-cliente:focus-visible{
+    outline:3px solid #1764A5;outline-offset:3px}
+  @media(hover:hover){
+    .tarjeta-sucursal:hover,.mini-sucursal:hover,.tarjeta-cliente:hover{
+      transform:translateY(-3px);box-shadow:var(--sombra-alta),var(--luz)}
+    .tarjeta-sucursal.actual:hover{box-shadow:0 0 0 2.5px var(--verde),
+      0 22px 44px rgba(30,158,106,.20),var(--luz)}
+  }
+  @media(max-width:720px){
+    .avatar{width:52px;height:52px;flex-basis:52px}
+    .item{padding:15px}
+    #sec-vender .producto .emoji-pos{width:54px;height:54px}
+    .grid .card .icono{border-radius:50%}
+  }
+  @media (prefers-reduced-motion: reduce){
+    html,.productos,.lista,.modal,.chips,.tabs,.resumen-sucursales{scroll-behavior:auto}
+    .card,.item,.producto,.opcion,.tarjeta-cliente,.tarjeta-sucursal,.mini-sucursal{transition:none}
+    button.card:active,button.item:active,button.tarjeta-sucursal:active,
+    button.mini-sucursal:active,button.opcion:active,button.tarjeta-cliente:active{transform:none}
+    .producto .emoji-pos.pop-emoji,.producto .cant-grande.pop-emoji{animation:none}
+  }
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -1406,7 +1482,15 @@ function pintarProductos(){
   `<div class="vacio" style="grid-column:1/-1"><div class="grande">📦</div>
    <b>Sin productos aquí</b>Da de alta productos y servicios en Catálogo, o carga el ejemplo.</div>`;
   const pista=document.getElementById("pistaProductos");
-  if(pista)pista.classList.toggle("visible",lista.length>6);
+  const rejilla=document.getElementById("listaProductos");
+  const revisarPista=()=>{
+    if(!pista||!rejilla)return;
+    const sobra=rejilla.scrollHeight>rejilla.clientHeight+24;
+    const casiAbajo=rejilla.scrollTop+rejilla.clientHeight>=rejilla.scrollHeight-36;
+    pista.classList.toggle("visible",sobra&&!casiAbajo);
+  };
+  if(rejilla)rejilla.onscroll=revisarPista;
+  requestAnimationFrame(revisarPista);
 }
 function cambiarCantidad(id,delta,origen){
   const p=productoDe(id);
