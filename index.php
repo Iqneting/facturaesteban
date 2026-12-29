@@ -635,6 +635,59 @@ header('X-Content-Type-Options: nosniff');
     html,.productos,.lista,.modal{scroll-behavior:auto}
     .pista-scroll,.vacio .grande{animation:none}
   }
+  /* ===== Paso 1 compacto: COBRAR siempre visible, sin scroll de página ===== */
+  body[data-vista="vender"] .app{padding-top:10px;padding-bottom:10px}
+  body[data-vista="vender"] header{margin:0 0 8px;gap:9px}
+  body[data-vista="vender"] .logo{width:40px;height:40px;font-size:20px;border-radius:13px}
+  body[data-vista="vender"] h1{font-size:20px}
+  body[data-vista="vender"] .sub{display:none}
+  body[data-vista="vender"] .badge{padding:6px 10px;font-size:11px}
+  body[data-vista="vender"] .btn-ajustes{padding:8px 11px;font-size:19px}
+  #sec-vender{padding-bottom:6px}
+  #sec-vender .pasos{margin:0 0 8px;padding:5px 12px 5px 5px}
+  #sec-vender .paso .bola{width:32px;height:32px;flex-basis:32px;font-size:15px}
+  #selectorSucursalVender .selector-sucursal{margin:0 0 8px;padding:7px 10px;
+    border-radius:17px;gap:10px}
+  #selectorSucursalVender .selector-sucursal .emoji-suc{font-size:25px;width:40px;height:40px;
+    flex-basis:40px;border-radius:13px}
+  #selectorSucursalVender .selector-sucursal b{font-size:16px;line-height:1.15}
+  #selectorSucursalVender .selector-sucursal small{font-size:12px;display:block;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46vw}
+  #selectorSucursalVender .selector-sucursal .cambiar{padding:7px 11px;font-size:14px}
+  .fila-buscar{display:flex;gap:8px;align-items:stretch;margin-bottom:8px}
+  .fila-buscar .buscar{flex:1;min-width:0;margin:0;padding:11px 14px}
+  .fila-buscar .btn-escanear{width:54px;flex:0 0 54px;margin:0;padding:0;font-size:25px;
+    border-radius:15px;display:grid;place-items:center}
+  #sec-vender .chips{margin:0 0 8px;padding-bottom:4px}
+  #sec-vender .chip{padding:7px 12px}
+  #sec-vender .productos{max-height:max(190px,calc(100dvh - 378px));padding-bottom:6px}
+  #sec-vender .producto{min-height:178px}
+  #sec-vender .producto .cabecera-pos{padding:14px 10px 10px}
+  #sec-vender .producto .emoji-pos{font-size:48px}
+  #sec-vender .producto .cuerpo-pos{padding:11px 13px 12px}
+  #sec-vender .producto .precio{font-size:29px}
+  #sec-vender .producto .agregar{padding:11px;margin-top:7px}
+  #sec-vender .pista-scroll{position:relative;z-index:3;margin:-36px auto 0;pointer-events:none}
+  .barra-cobro .fila-barra{padding:10px}
+  .barra-cobro .total-barra .cifra{font-size:30px}
+  .btn-cobrar{padding:16px 22px;font-size:22px}
+  @media(max-width:760px){
+    body[data-vista="vender"] .app{padding:10px 12px 8px}
+    #sec-vender .productos{max-height:max(180px,calc(100dvh - 486px))}
+    #sec-vender .producto{min-height:168px}
+    #sec-vender .producto .emoji-pos{font-size:42px}
+    #sec-vender .producto .precio{font-size:26px}
+    .barra-cobro .total-barra .cifra{font-size:25px}
+    .btn-cobrar{padding:15px 16px;font-size:19px}
+  }
+  /* E-ticket compacto: sucursal arriba, junto a folio/total */
+  .modal .exito-check{width:72px;height:72px;margin:0 auto 6px}
+  .modal .exito-check svg{width:72px;height:72px}
+  .ticket{padding:14px 14px 6px}
+  .ticket .sucursal-ticket{display:inline-block;background:#e3eff8;color:var(--azul);
+    border:1px solid rgba(23,100,165,.14);border-radius:999px;padding:5px 13px;
+    font-weight:900;font-size:15px;margin:7px 0 3px}
+  .ticket .qr{width:158px;height:158px;margin:8px auto 2px}
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -691,8 +744,10 @@ header('X-Content-Type-Options: nosniff');
       <div class="paso"><span class="bola">3</span><span class="emoji-paso">🧾</span>Facturar</div>
     </div>
     <div id="selectorSucursalVender"></div>
-    <input class="buscar" id="buscarProducto" placeholder="🔎 Buscar producto o servicio" oninput="pos.busqueda=this.value;pintarProductos()">
-    <button class="btn-escanear" onclick="escanearCodigo()">📷 Escanear código de barras</button>
+    <div class="fila-buscar">
+      <input class="buscar" id="buscarProducto" placeholder="🔎 Buscar producto o servicio" oninput="pos.busqueda=this.value;pintarProductos()">
+      <button class="btn-escanear" aria-label="Escanear código de barras" title="Escanear código de barras" onclick="escanearCodigo()">📷</button>
+    </div>
     <div class="chips" id="chipsCategorias"></div>
     <div class="productos" id="listaProductos"></div>
     <div class="pista-scroll" id="pistaProductos">👇 Desliza para ver más</div>
@@ -1473,10 +1528,10 @@ function abrirEticket(ventaId,recien){
     ${recien?htmlCheck()+"<h3>¡Venta realizada! 🎉</h3>":"<h3>E-Ticket</h3>"}
     <div class="desc">Que tu cliente escanee el QR para su comprobante.</div>
     <div class="ticket">
-    ${qrDemo("ETICKET-DEMO-"+v.eticket+"-"+v.folio+"-"+v.total)}
     <div class="principal" style="font-size:24px">${esc(v.folio)} · ${dinero(v.total)}</div>
+    <div class="sucursal-ticket">${emojiSucursalVenta(v)} ${esc(nombreSucursalVenta(v))}${v.sucursalCp?" · CP "+esc(v.sucursalCp):""}</div>
     <div class="detalle">${esc(v.clienteNombre||"Público en general")} · ${esc(v.fecha)} · QR de demostración</div>
-    <div class="detalle">${emojiSucursalVenta(v)} ${esc(nombreSucursalVenta(v))}${v.sucursalCp?" · CP "+esc(v.sucursalCp):""}</div>
+    ${qrDemo("ETICKET-DEMO-"+v.eticket+"-"+v.folio+"-"+v.total)}
     ${v.puntosGanados?`<div class="detalle">⭐ Ganó ${v.puntosGanados} puntos</div>`:""}
     </div>
     </div>

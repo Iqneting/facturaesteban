@@ -247,3 +247,11 @@ láminas de `Facturación AIZU.pptx` (texto + imágenes) contra el sistema.
   `errorForm` aparecen en ramas excluyentes/modales únicos.)
   No probado en navegador real; falta verificación en vivo tras subir.
   No subido a GitHub en este ajuste.
+- Ajuste layout paso 1/e-ticket: escáner como botón icono 📷 junto al
+  buscador, selector de sucursal compacto en Vender, alturas/márgenes
+  reducidos y rejilla con `max-height` recalculada para que tarjetas +
+  barra fija COBRAR quepan sin scroll de página (scroll interno en la
+  rejilla si hay muchos productos); e-ticket con sucursal arriba junto
+  a folio/total y QR compacto (158px) para verla sin scroll interno.
+  Probado: `node --check` OK, llaves CSS 525/525, grep `gradient`=0,
+  sin `alert()`/`confirm()`/`<select>`. No subido a GitHub.
