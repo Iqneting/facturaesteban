@@ -722,6 +722,113 @@ header('X-Content-Type-Options: nosniff');
   .badge-sync.aviso{background:var(--ambar-suave);color:var(--ambar);border-color:rgba(183,121,31,.3)}
   .btn-salir{background:#fff;border:1px solid var(--borde);border-radius:16px;padding:10px 14px;font-weight:900}
   .login-emoji{font-size:72px;text-align:center;line-height:1.1}
+
+  /* ===== Experiencia móvil tipo app (≤720px): menú inferior fijo,
+     limpio, accesible y usable. Escritorio intacto. ===== */
+  @media(min-width:721px){.barra-cobro{bottom:16px}}
+  .nav-movil{transition:transform .28s cubic-bezier(.22,1,.36,1)}
+  body.modal-abierto .nav-movil{transform:translateY(115%);pointer-events:none}
+  @media(max-width:720px){
+    html{-webkit-text-size-adjust:100%}
+    body{font-size:16px;overflow-x:hidden}
+    .app{padding:12px 14px calc(108px + env(safe-area-inset-bottom))}
+    /* Encabezado compacto: título en una línea, estado en la segunda */
+    header{gap:10px;margin:2px 0 14px;flex-wrap:wrap}
+    .logo{width:42px;height:42px;font-size:21px;border-radius:13px;flex:0 0 42px}
+    header>div:nth-child(2){flex:1;min-width:0}
+    h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sub{display:none}
+    .btn-ajustes{margin-left:0;width:52px;height:52px;padding:0;display:grid;place-items:center;border-radius:16px}
+    .badge{order:5;margin-left:0;font-size:11px;padding:7px 10px;letter-spacing:.02em}
+    .badge-sync{order:6;margin-left:0;font-size:12.5px;padding:8px 11px;max-width:100%;
+      overflow:hidden;text-overflow:ellipsis}
+    .btn-salir{order:7;margin-left:auto;min-height:44px;padding:9px 13px;border-radius:14px;font-size:15px}
+    /* Inicio más limpio: aire, hero claro y accesos compactos */
+    .hero-vender{padding:19px;border-radius:27px}
+    .hero-vender .monto{font-size:37px}
+    .hero-vender .nota{font-size:15px}
+    .btn-vender{font-size:27px;padding:20px 14px;border-radius:21px;margin-top:14px}
+    .selector-sucursal{min-height:66px;padding:10px 13px;border-radius:19px;margin:12px 0 2px}
+    .selector-sucursal .emoji-suc{width:46px;height:46px;flex-basis:46px;font-size:27px;border-radius:15px}
+    .selector-sucursal b{font-size:17px}
+    .selector-sucursal small{font-size:14px}
+    .selector-sucursal .cambiar{padding:10px 12px;font-size:14.5px}
+    .resumen-sucursales{display:flex;overflow-x:auto;gap:10px;padding:4px 2px 8px;
+      scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+    .resumen-sucursales::-webkit-scrollbar{display:none}
+    .mini-sucursal{flex:0 0 152px}
+    .grid{grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0 4px}
+    .grid .card{padding:13px 11px;border-radius:21px;min-height:104px}
+    .grid .card .icono{width:44px;height:44px;font-size:24px;border-radius:15px}
+    .grid .card .num{font-size:21px;margin:7px 0 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .grid .card .lab{font-size:13.5px;line-height:1.2}
+    .fila-titulo{margin:18px 0 11px;gap:9px}
+    .fila-titulo h2{font-size:20px}
+    /* Listas con scroll natural de página, texto legible */
+    .lista{max-height:none;overflow:visible;gap:11px;box-shadow:none}
+    .item{min-height:74px;padding:14px;border-radius:21px}
+    .principal{font-size:16.5px}
+    .detalle{font-size:15px;line-height:1.35}
+    .importe{font-size:19px}
+    .vacio{padding:30px 18px;font-size:15.5px}
+    /* Controles grandes y sin zoom en iOS */
+    input,textarea,select{font-size:16px}
+    .buscar{min-height:56px;padding:14px 16px;border-radius:17px}
+    .btn{min-height:52px;padding:13px 16px;font-size:16px;border-radius:16px}
+    .chip{min-height:52px;padding:12px 16px;font-size:15.5px}
+    .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 2px 9px;
+      -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+    .chips::-webkit-scrollbar{display:none}
+    .chip{flex:0 0 auto}
+    .mini-cantidad button{width:48px;height:48px}
+    .opcion{min-height:104px;font-size:16.5px}
+    .tarjeta-cliente{min-height:72px}
+    button:active{transform:scale(.975)}
+    button:focus-visible,input:focus-visible,textarea:focus-visible{
+      outline:3px solid #1764A5;outline-offset:3px}
+    /* Vender: la barra de cobro vive sobre el menú, nada tapado */
+    body[data-vista="vender"] .app{padding:10px 12px 8px}
+    body[data-vista="vender"] header{margin-bottom:9px}
+    body[data-vista="vender"] .badge{display:none}
+    body[data-vista="vender"] .badge-sync{order:5}
+    #sec-vender.activa{padding-bottom:calc(172px + env(safe-area-inset-bottom))}
+    .barra-cobro{left:10px;right:10px;bottom:calc(78px + env(safe-area-inset-bottom))}
+    .productos{gap:10px}
+    /* Menú inferior fijo tipo app */
+    .tabs{display:none}
+    .nav-movil{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;
+      left:0;right:0;bottom:0;z-index:40;background:#ffffff;
+      border:0;border-top:1px solid var(--borde);border-radius:0;
+      box-shadow:0 -10px 30px rgba(15,23,42,.13);
+      padding:7px 8px calc(7px + env(safe-area-inset-bottom));
+      backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible}
+    .nav-movil button{position:relative;display:flex;flex-direction:column;align-items:center;
+      justify-content:center;gap:1px;min-height:58px;padding:5px 2px 8px;border-radius:18px;
+      background:transparent;color:#52677c;font-size:13px;font-weight:800;line-height:1.15;
+      box-shadow:none}
+    .nav-movil .ic{display:block;font-size:23px;line-height:1.15;margin:0}
+    .nav-movil button.activa{background:#e3eff8;color:var(--azul-osc);
+      box-shadow:inset 0 0 0 1.5px rgba(23,100,165,.28)}
+    .nav-movil button.activa::after{content:"";position:absolute;bottom:3px;left:50%;
+      width:6px;height:6px;border-radius:50%;background:var(--azul);transform:translateX(-50%)}
+    .nav-movil button.activa .tx{font-weight:900}
+    /* Botón central Vender: elevado, verde, protagonista */
+    .nav-movil .nav-vender{color:#14714a;overflow:visible}
+    .nav-movil .nav-vender .ic{display:grid;place-items:center;width:56px;height:56px;
+      margin-top:-27px;border-radius:50%;background:var(--verde);color:#fff;font-size:27px;
+      border:4px solid #ffffff;box-shadow:0 12px 26px rgba(30,158,106,.42)}
+    .nav-movil .nav-vender .tx{font-weight:900;font-size:13.5px}
+    .nav-movil .nav-vender.activa{background:transparent;box-shadow:none;color:#14714a}
+    .nav-movil .nav-vender.activa .ic{box-shadow:0 0 0 3px rgba(23,100,165,.55),
+      0 12px 26px rgba(30,158,106,.42)}
+    .nav-movil .nav-vender.activa::after{background:var(--verde)}
+    .nav-movil button:active{transform:scale(.94)}
+    .nav-movil .nav-vender:active .ic{transform:scale(.93)}
+  }
+  @media(max-width:720px) and (prefers-reduced-motion:reduce){
+    .nav-movil,body.modal-abierto .nav-movil{transition:none}
+    button:active,.nav-movil button:active{transform:none}
+  }
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -833,7 +940,7 @@ header('X-Content-Type-Options: nosniff');
   </section>
 </div>
 
-<nav class="nav-movil" id="navMovil"></nav>
+<nav class="nav-movil" id="navMovil" aria-label="Menú principal"></nav>
 <div class="fondo-modal" id="fondoModal"><div class="modal" id="modal"></div></div>
 
 <script>
@@ -1095,9 +1202,13 @@ const VISTAS=[
 function pintarNav(){
   document.getElementById("tabs").innerHTML=VISTAS.map(([id,ic,tx])=>
     `<button class="tab ${vista===id?"activa":""}" onclick="ir('${id}')">${ic} ${tx}</button>`).join("");
-  const movil=VISTAS.filter(([id])=>!["cobrar","cotizaciones","devoluciones"].includes(id));
+  const movil=[["inicio","🏠","Inicio"],["ventas","🧾","Ventas"],["vender","🛒","Vender"],
+    ["facturas","📄","Facturas"],["catalogos","📦","Catálogo"]];
+  const activaMovil={cobrar:"ventas",cotizaciones:"ventas",devoluciones:"ventas"}[vista]||vista;
   document.getElementById("navMovil").innerHTML=movil.map(([id,ic,tx])=>
-    `<button class="${vista===id?"activa":""}" onclick="ir('${id}')"><span class="ic">${ic}</span>${tx}</button>`).join("");
+    `<button type="button" class="${id==="vender"?"nav-vender ":""}${activaMovil===id?"activa":""}"
+      aria-label="${tx}"${activaMovil===id?' aria-current="page"':""}
+      onclick="ir('${id}')"><span class="ic" aria-hidden="true">${ic}</span><span class="tx">${tx}</span></button>`).join("");
 }
 function ir(id){
   vista=id;
@@ -2806,6 +2917,7 @@ function abrirModal(html,opciones){
   const modal=document.getElementById("modal");
   const yaAbierto=fondo.classList.contains("abierto")&&!fondo.classList.contains("cerrando");
   fondo.classList.remove("cerrando");
+  document.body.classList.add("modal-abierto");
   modal.innerHTML=html;
   modal.scrollTop=0;
   if(yaAbierto){
@@ -2823,6 +2935,7 @@ function cerrarModal(){
   setTimeout(()=>{
     if(token!==modalToken)return;
     fondo.classList.remove("abierto","cerrando");
+    document.body.classList.remove("modal-abierto");
   },movimientoReducido()?0:190);
 }
 /* Los modales NO se cierran tocando fuera ni con Escape:

@@ -340,3 +340,4 @@ fuera de `public_html` creándose en paralelo, formato
   real: falta que Guillermo cree la cuenta dev.facturama.mx, registre el
   CSD de prueba y ponga las claves en config.php de Hostinger; tampoco
   hay PHP local. No subido a GitHub en esta tarea.
+- 2026-12-28 experiencia móvil tipo app (≤720px): menú inferior fijo blanco con Inicio/Ventas/Vender central elevado verde/Facturas/Catálogo, activo con pill+punto+aria-current, safe-area, se esconde con modal abierto; encabezado compacto, Inicio con accesos 3 columnas, texto ≥15px, botones ≥52px, inputs 16px y scroll natural. Pruebas: node --check OK, gradient=0, onclick 163 sin handlers faltantes, llaves CSS balanceadas y simulación de activo por vista. Falta verificación visual en vivo tras subir.
