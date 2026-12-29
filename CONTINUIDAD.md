@@ -255,3 +255,9 @@ láminas de `Facturación AIZU.pptx` (texto + imágenes) contra el sistema.
   a folio/total y QR compacto (158px) para verla sin scroll interno.
   Probado: `node --check` OK, llaves CSS 525/525, grep `gradient`=0,
   sin `alert()`/`confirm()`/`<select>`. No subido a GitHub.
+- Ajuste rejilla POS vs barra COBRAR: el paso 1 ahora es columna flexible de
+  100dvh y la rejilla termina antes de la barra fija (reserva 112px en
+  escritorio y 178px en móvil, alto real de la barra + margen), con
+  padding inferior interno para que ni la primera ni la última fila queden
+  tapadas; fuera los cálculos calc(100dvh - 378px/486px). Probado:
+  `node --check` OK, grep `gradient`=0. No subido a GitHub.

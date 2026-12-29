@@ -636,14 +636,20 @@ header('X-Content-Type-Options: nosniff');
     .pista-scroll,.vacio .grande{animation:none}
   }
   /* ===== Paso 1 compacto: COBRAR siempre visible, sin scroll de página ===== */
-  body[data-vista="vender"] .app{padding-top:10px;padding-bottom:10px}
+  body[data-vista="vender"] .app{height:100dvh;display:flex;flex-direction:column;
+    padding-top:10px;padding-bottom:10px}
+  body[data-vista="vender"] header{flex:0 0 auto}
   body[data-vista="vender"] header{margin:0 0 8px;gap:9px}
   body[data-vista="vender"] .logo{width:40px;height:40px;font-size:20px;border-radius:13px}
   body[data-vista="vender"] h1{font-size:20px}
   body[data-vista="vender"] .sub{display:none}
   body[data-vista="vender"] .badge{padding:6px 10px;font-size:11px}
   body[data-vista="vender"] .btn-ajustes{padding:8px 11px;font-size:19px}
-  #sec-vender{padding-bottom:6px}
+  /* La rejilla termina ANTES de la barra fija: se reserva su alto real
+     (bottom 16 + fila ~80 + margen 16 = 112) y el resto es rejilla flexible. */
+  #sec-vender.activa{display:flex;flex-direction:column;flex:1;min-height:0;
+    padding-bottom:112px}
+  #sec-vender .pasos,#selectorSucursalVender,.fila-buscar,#sec-vender .chips{flex:0 0 auto}
   #sec-vender .pasos{margin:0 0 8px;padding:5px 12px 5px 5px}
   #sec-vender .paso .bola{width:32px;height:32px;flex-basis:32px;font-size:15px}
   #selectorSucursalVender .selector-sucursal{margin:0 0 8px;padding:7px 10px;
@@ -660,20 +666,23 @@ header('X-Content-Type-Options: nosniff');
     border-radius:15px;display:grid;place-items:center}
   #sec-vender .chips{margin:0 0 8px;padding-bottom:4px}
   #sec-vender .chip{padding:7px 12px}
-  #sec-vender .productos{max-height:max(190px,calc(100dvh - 378px));padding-bottom:6px}
+  #sec-vender .productos{flex:1 1 auto;min-height:0;max-height:none;
+    overflow-y:auto;padding:2px 2px 16px;scroll-padding-bottom:16px}
   #sec-vender .producto{min-height:178px}
   #sec-vender .producto .cabecera-pos{padding:14px 10px 10px}
   #sec-vender .producto .emoji-pos{font-size:48px}
   #sec-vender .producto .cuerpo-pos{padding:11px 13px 12px}
   #sec-vender .producto .precio{font-size:29px}
   #sec-vender .producto .agregar{padding:11px;margin-top:7px}
-  #sec-vender .pista-scroll{position:relative;z-index:3;margin:-36px auto 0;pointer-events:none}
+  #sec-vender .pista-scroll{position:relative;z-index:3;flex:0 0 auto;
+    margin:-40px auto 4px;pointer-events:none}
   .barra-cobro .fila-barra{padding:10px}
   .barra-cobro .total-barra .cifra{font-size:30px}
   .btn-cobrar{padding:16px 22px;font-size:22px}
   @media(max-width:760px){
     body[data-vista="vender"] .app{padding:10px 12px 8px}
-    #sec-vender .productos{max-height:max(180px,calc(100dvh - 486px))}
+    /* Móvil: barra bottom 92 (sobre la nav) + fila ~74 + margen 12 = 178 */
+    #sec-vender.activa{padding-bottom:178px}
     #sec-vender .producto{min-height:168px}
     #sec-vender .producto .emoji-pos{font-size:42px}
     #sec-vender .producto .precio{font-size:26px}
