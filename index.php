@@ -532,6 +532,11 @@ header('X-Content-Type-Options: nosniff');
     box-shadow:0 32px 80px rgba(8,30,50,.35),var(--luz);border:1px solid rgba(255,255,255,.6)}
   @media(min-width:700px){.modal{border-radius:32px}}
   .modal h3{letter-spacing:-.03em}
+  .modal{position:relative}
+  .btn-tache{position:sticky;top:0;float:right;z-index:8;width:48px;height:48px;margin:-8px -8px 4px 10px;
+    border:0;border-radius:50%;background:#eef3f8;color:#17324a;font-size:22px;font-weight:900;cursor:pointer;
+    box-shadow:0 4px 14px rgba(23,50,74,.16);display:grid;place-items:center;line-height:1}
+  .btn-tache:active{transform:scale(.93)}
   .pie-modal,.modal .acciones{position:sticky;bottom:0;z-index:6;
     margin:18px -26px 0;padding:14px 26px calc(16px + env(safe-area-inset-bottom));
     background:rgba(255,255,255,.92);backdrop-filter:blur(16px) saturate(1.4);
@@ -737,6 +742,7 @@ header('X-Content-Type-Options: nosniff');
     </div>
     <div class="badge">DEMO · AÚN NO TIMBRA ANTE EL SAT</div>
     <span class="badge-sync" id="estadoSync">💾 Modo demo en este navegador</span>
+    <button class="btn-salir" id="btnEntrar" style="display:none" onclick="abrirLogin(loginEstado.crearAdmin)">🔐 Entrar</button>
     <button class="btn-salir" id="btnSalir" style="display:none" onclick="salirBackend()">👤 Salir</button>
     <button class="btn-ajustes" aria-label="Ajustes" onclick="abrirAjustes()">⚙️</button>
   </header>
@@ -2611,7 +2617,15 @@ async function sincronizarAhora(){
 }
 function abrirLogin(crearAdmin){
   loginEstado={nombre:"",correo:"",clave:"",crearAdmin:!!crearAdmin};
+  const entrar=document.getElementById("btnEntrar");
+  if(entrar)entrar.style.display="none";
   pintarLogin("");
+}
+function cerrarLogin(){
+  cerrarModal();
+  pintarSync("🔐 Inicia sesión para guardar en MariaDB");
+  const entrar=document.getElementById("btnEntrar");
+  if(entrar)entrar.style.display="";
 }
 function pintarLogin(error){
   const crear=loginEstado.crearAdmin;
@@ -2629,13 +2643,15 @@ function pintarLogin(error){
     <div id="errorLogin">${error?`<div class="aviso">${esc(error)}</div>`:""}</div>
     <div class="pie-modal no-imprimir">
       <button class="btn-gigante" onclick="enviarLogin()">${crear?"👑 CREAR Y ENTRAR":"🚀 ENTRAR"}</button>
-    </div>`);
+    </div>`,{tache:"cerrarLogin()"});
 }
 async function enviarLogin(){
   try{
     const r=await api(loginEstado.crearAdmin?"crear_admin":"login",{method:"POST",body:{
       nombre:loginEstado.nombre,correo:loginEstado.correo,clave:loginEstado.clave}});
     backend.usuario=r.usuario;backend.csrf=r.csrf||backend.csrf;
+    const entrar=document.getElementById("btnEntrar");
+    if(entrar)entrar.style.display="none";
     cerrarModal();
     await cargarDesdeBackend();
     confeti(1);
@@ -2652,8 +2668,10 @@ async function salirBackend(){
 
 /* ===== Modal propio ===== */
 let modalToken=0;
-function abrirModal(html){
+function abrirModal(html,opciones){
   modalToken++;
+  const accionTache=(opciones&&opciones.tache)||"cerrarModal()";
+  html=`<button class="btn-tache no-imprimir" aria-label="Cerrar" title="Cerrar" onclick="${accionTache}">✕</button>`+html;
   const fondo=document.getElementById("fondoModal");
   const modal=document.getElementById("modal");
   const yaAbierto=fondo.classList.contains("abierto")&&!fondo.classList.contains("cerrando");
@@ -2677,9 +2695,8 @@ function cerrarModal(){
     fondo.classList.remove("abierto","cerrando");
   },movimientoReducido()?0:190);
 }
-document.getElementById("fondoModal").addEventListener("click",e=>{
-  if(e.target.id==="fondoModal")cerrarModal();
-});
+/* Los modales NO se cierran tocando fuera ni con Escape:
+   solo con el tache ✕ o sus botones explícitos. */
 
 ir("inicio");
 iniciarBackend();

@@ -313,3 +313,7 @@ fuera de `public_html` creándose en paralelo, formato
 - NO probado hasta desplegar con la base real: conexión PDO en
   Hostinger, creación de tablas, login real, guardado/relectura entre
   navegadores y conflicto 409 en vivo. Sigue sin timbrar (falta PAC).
+- Modales: ya no se cierran tocando fuera ni con Escape; solo con el
+  tache ✕ grande arriba a la derecha (en todo modal) o sus botones
+  explícitos. El login/crear admin también tiene tache, pero deja
+  visible el botón «🔐 Entrar» en el encabezado para reabrirlo.
