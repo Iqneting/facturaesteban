@@ -64,3 +64,20 @@ cobrar, catálogos y precios con IVA incluido.
   GitHub App de Muse a ese repo y autorización de push de Guillermo;
   Hostinger despliega desde `main` a `public_html`. Para timbrar real:
   PAC y saldo de timbres, datos fiscales del emisor y CSD.
+
+## 2026-12-28 · Animaciones e impacto
+Guillermo pidió «animaciones e impacto, confetis, algo súper pro».
+Se agregó a `index.php`, sin librerías ni CDN (todo autocontenido):
+confeti propio en canvas al realizar la venta y al generar la factura
+(mini confeti en abonos), palomita de éxito que se dibuja en SVG,
+e-ticket que entra deslizándose con el QR haciendo pop, tarjetas y
+listas que entran escalonadas al cambiar de módulo, botones con
+presión y brillo, producto que rebota al agregarse con contador pop y
+punto verde que vuela al carrito, totales y resumen que cuentan hacia
+arriba, modales que escalan al abrir y cierran suave. Respeta
+`prefers-reduced-motion`: sin confeti ni animaciones fuertes.
+Probado: `node --check` OK y flujo completo en Node con DOM simulado
+(desglose $100 → $86.21 + $13.79, ejemplo → carrito → venta →
+e-ticket → factura DEMO, modal abre/cierra); sin
+`alert()`/`confirm()`/`<select>`; referencias DOM/onclick completas.
+No probado: PHP en servidor ni navegador real (sigue DEMO, sin timbrar).

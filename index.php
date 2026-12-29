@@ -109,9 +109,14 @@ header('X-Content-Type-Options: nosniff');
   .mini-cantidad b{min-width:22px;text-align:center}
   .cliente-elegido{display:flex;align-items:center;gap:12px;background:#eef6fc;border:1.5px solid var(--azul);border-radius:16px;padding:13px 15px;font-weight:800;width:100%;text-align:left}
   /* Modal propio: sin alert/confirm nativos */
-  .fondo-modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;place-items:end center;z-index:50}
-  .fondo-modal.abierto{display:grid}
-  .modal{background:#fff;width:min(680px,100%);max-height:94vh;overflow:auto;border-radius:26px 26px 0 0;padding:24px}
+  .fondo-modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:grid;place-items:end center;z-index:50;
+    opacity:0;visibility:hidden;pointer-events:none;transition:opacity .28s ease,visibility .28s}
+  .fondo-modal.abierto{opacity:1;visibility:visible;pointer-events:auto}
+  .modal{background:#fff;width:min(680px,100%);max-height:94vh;overflow:auto;border-radius:26px 26px 0 0;padding:24px;
+    opacity:0;transform:translateY(34px) scale(.965);
+    transition:opacity .3s ease,transform .42s cubic-bezier(.22,1.25,.36,1)}
+  .fondo-modal.abierto .modal{opacity:1;transform:translateY(0) scale(1)}
+  .fondo-modal.cerrando .modal{opacity:0;transform:translateY(26px) scale(.97);transition-duration:.18s}
   @media(min-width:700px){.fondo-modal{place-items:center;padding:20px}.modal{border-radius:26px}}
   .modal h3{margin:0 0 6px;font-size:23px}
   .modal .desc{color:var(--suave);margin-bottom:8px}
@@ -147,11 +152,106 @@ header('X-Content-Type-Options: nosniff');
     .nav-movil button.activa{background:var(--azul);color:#fff}
     .nav-movil .ic{display:block;font-size:20px;margin-bottom:2px}
   }
+
+  /* ===== Animaciones e impacto (sin librerías) ===== */
+  @keyframes entrar{from{opacity:0;transform:translateY(18px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+  @keyframes rebote{0%{transform:scale(1)}35%{transform:scale(1.045)}65%{transform:scale(.985)}100%{transform:scale(1)}}
+  @keyframes latido{0%{box-shadow:0 0 0 0 rgba(30,158,106,.45)}100%{box-shadow:0 0 0 16px rgba(30,158,106,0)}}
+  @keyframes ticketEntra{0%{opacity:0;transform:translateY(46px) rotate(-1.2deg) scale(.96)}
+    60%{opacity:1;transform:translateY(-6px) rotate(.4deg) scale(1.01)}100%{opacity:1;transform:translateY(0) rotate(0) scale(1)}}
+  @keyframes dibujarCirculo{to{stroke-dashoffset:0}}
+  @keyframes dibujarPalomita{to{stroke-dashoffset:0}}
+  @keyframes anilloExito{0%{transform:scale(.55);opacity:.75}100%{transform:scale(1.65);opacity:0}}
+  @keyframes brillo{from{transform:translateX(-130%) skewX(-18deg)}to{transform:translateX(230%) skewX(-18deg)}}
+  @keyframes flotar{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+  @keyframes pulsoModal{0%{transform:scale(.992)}55%{transform:scale(1.004)}100%{transform:scale(1)}}
+  @keyframes gradienteHero{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+
+  .hero{animation:entrar .55s cubic-bezier(.22,1,.36,1) both;position:relative;overflow:hidden}
+  .hero::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;
+    background:linear-gradient(90deg,#1764A5,#1e9e6a,#f9ab00,#ea4335,#4285f4,#1764A5);
+    background-size:220% 100%;animation:gradienteHero 7s ease infinite}
+  .logo{background:linear-gradient(140deg,#1d7cc4,#1764A5 55%,#0f4c7e);
+    box-shadow:0 10px 22px rgba(23,100,165,.32);animation:flotar 4.5s ease-in-out infinite}
+  .grid .card{animation:entrar .55s cubic-bezier(.22,1,.36,1) both;
+    transition:transform .22s ease,box-shadow .22s ease}
+  .grid .card:nth-child(1){animation-delay:.05s}.grid .card:nth-child(2){animation-delay:.12s}
+  .grid .card:nth-child(3){animation-delay:.19s}.grid .card:nth-child(4){animation-delay:.26s}
+  .seccion.activa{animation:entrar .45s cubic-bezier(.22,1,.36,1) both}
+  .seccion.animar .lista .item,.seccion.animar .productos .producto,
+  .seccion.animar .vacio,.seccion.animar .panel{animation:entrar .5s cubic-bezier(.22,1,.36,1) both}
+  .seccion.animar .lista .item:nth-child(2),.seccion.animar .productos .producto:nth-child(2){animation-delay:.05s}
+  .seccion.animar .lista .item:nth-child(3),.seccion.animar .productos .producto:nth-child(3){animation-delay:.1s}
+  .seccion.animar .lista .item:nth-child(4),.seccion.animar .productos .producto:nth-child(4){animation-delay:.15s}
+  .seccion.animar .lista .item:nth-child(5),.seccion.animar .productos .producto:nth-child(5){animation-delay:.2s}
+  .seccion.animar .lista .item:nth-child(6),.seccion.animar .productos .producto:nth-child(6){animation-delay:.25s}
+  .seccion.animar .lista .item:nth-child(7),.seccion.animar .productos .producto:nth-child(7){animation-delay:.3s}
+  .seccion.animar .lista .item:nth-child(8),.seccion.animar .productos .producto:nth-child(8){animation-delay:.35s}
+
+  .btn,.btn-grande,.chip,.tab,.card,.item,.producto,.cliente-elegido,
+  .cantidad button,.mini-cantidad button,.nav-movil button{
+    transition:transform .16s ease,box-shadow .22s ease,background-color .2s ease,border-color .2s ease,color .2s ease}
+  .btn,.btn-grande{position:relative;overflow:hidden}
+  .btn::after,.btn-grande::after{content:"";position:absolute;top:0;bottom:0;width:45%;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.42),transparent);
+    transform:translateX(-130%) skewX(-18deg);pointer-events:none}
+  .btn:active,.btn-grande:active,.chip:active,.tab:active,.cantidad button:active,
+  .mini-cantidad button:active,.cliente-elegido:active{transform:scale(.955)}
+  .btn:active::after,.btn-grande:active::after{animation:brillo .55s ease}
+  .chip.sel{animation:pop .32s cubic-bezier(.22,1.4,.36,1)}
+  .tab.activa,.nav-movil button.activa{box-shadow:0 8px 20px rgba(23,100,165,.28)}
+  .producto.en-carrito{box-shadow:0 12px 30px rgba(30,158,106,.18)}
+  .producto.rebote{animation:rebote .48s cubic-bezier(.22,1.4,.36,1)}
+  .cantidad .valor.pop,.mini-cantidad b.pop{display:inline-block;animation:pop .38s cubic-bezier(.22,1.5,.36,1);color:var(--verde)}
+  .carrito.latido{animation:latido .65s ease-out}
+  .modal.pulso{animation:pulsoModal .3s ease}
+  @media(hover:hover){
+    .grid .card:hover,.item:hover,.producto:hover{transform:translateY(-4px);box-shadow:0 18px 38px rgba(15,76,126,.14)}
+    .btn:hover,.btn-grande:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(23,100,165,.26)}
+    .btn.verde:hover,.btn-grande:hover{box-shadow:0 14px 30px rgba(30,158,106,.34)}
+    .btn:hover::after,.btn-grande:hover::after{animation:brillo .7s ease}
+    .chip:hover{transform:translateY(-2px)}
+  }
+  button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid rgba(23,100,165,.45);outline-offset:2px}
+
+  /* Éxito: palomita que se dibuja */
+  .exito-check{position:relative;width:92px;height:92px;margin:4px auto 10px}
+  .exito-check::after{content:"";position:absolute;inset:6px;border-radius:50%;
+    border:3px solid rgba(30,158,106,.55);animation:anilloExito .9s ease-out .25s both}
+  .exito-check svg{width:92px;height:92px;display:block}
+  .exito-check .circulo{fill:var(--verde-suave);stroke:var(--verde);stroke-width:3.5;
+    stroke-dasharray:264;stroke-dashoffset:264;transform:rotate(-90deg);transform-origin:center;
+    animation:dibujarCirculo .65s ease-out forwards}
+  .exito-check .palomita{fill:none;stroke:var(--verde);stroke-width:6;stroke-linecap:round;stroke-linejoin:round;
+    stroke-dasharray:60;stroke-dashoffset:60;animation:dibujarPalomita .45s ease-out .5s forwards}
+
+  /* E-ticket que entra y QR que hace pop */
+  .ticket{background:linear-gradient(180deg,#ffffff,#f2f8fc);border:1.5px dashed #b9d4e8;
+    border-radius:22px;padding:20px 16px 8px;animation:ticketEntra .65s cubic-bezier(.22,1.25,.36,1) both}
+  .ticket .qr{animation:pop .6s cubic-bezier(.22,1.5,.36,1) .3s both;
+    filter:drop-shadow(0 10px 20px rgba(15,76,126,.16))}
+  .factura-doc.recien{animation:entrar .6s cubic-bezier(.22,1,.36,1) both;
+    box-shadow:0 18px 42px rgba(15,76,126,.14)}
+  .factura-doc.recien .qr{animation:pop .6s cubic-bezier(.22,1.5,.36,1) .35s both}
+  .ok.exito{animation:pop .45s cubic-bezier(.22,1.4,.36,1) both;text-align:center;font-size:16px}
+  #confeti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:90}
+  .punto-vuelo{position:fixed;width:20px;height:20px;border-radius:50%;z-index:80;pointer-events:none;
+    background:radial-gradient(circle at 35% 30%,#7ee2b0,#1e9e6a 65%);box-shadow:0 8px 18px rgba(30,158,106,.45);
+    transition:transform .62s cubic-bezier(.3,-.15,.35,1),opacity .62s ease}
+
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none!important;transition:none!important}
+    .fondo-modal,.modal{opacity:1;transform:none}
+    .fondo-modal{visibility:hidden}.fondo-modal.abierto{visibility:visible}
+    .exito-check .circulo,.exito-check .palomita{stroke-dashoffset:0}
+  }
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
     .fondo-modal{position:static;display:block;background:#fff}
-    .modal{max-height:none;overflow:visible;width:100%;padding:0}
+    .modal{max-height:none;overflow:visible;width:100%;padding:0;opacity:1;transform:none}
+    #confeti,.punto-vuelo{display:none!important}
   }
 </style>
 </head>
@@ -351,6 +451,113 @@ function qrDemo(texto){
   return `<svg class="qr" viewBox="0 0 ${lado} ${lado}" role="img" aria-label="QR de demostración">${rects}</svg>`;
 }
 
+
+/* ===== Animaciones: confeti propio, check de éxito y conteos ===== */
+const movimientoReducido=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function htmlCheck(){
+  return `<div class="exito-check" aria-hidden="true"><svg viewBox="0 0 92 92">
+    <circle class="circulo" cx="46" cy="46" r="42"></circle>
+    <path class="palomita" d="M29 47 L41 59 L64 34"></path></svg></div>`;
+}
+/* Confeti premium en canvas propio, sin librerías: ráfaga central y
+   dos cañones laterales suaves, colores Google + azul IQneting y verde. */
+let confetiActivo=null;
+function confeti(intensidad){
+  if(movimientoReducido())return;
+  intensidad=intensidad||1;
+  if(confetiActivo)confetiActivo.cancelar();
+  const canvas=document.createElement("canvas");
+  canvas.id="confeti";canvas.setAttribute("aria-hidden","true");
+  document.body.appendChild(canvas);
+  const ctx=canvas.getContext("2d");
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  const W=window.innerWidth,H=window.innerHeight;
+  canvas.width=W*dpr;canvas.height=H*dpr;ctx.scale(dpr,dpr);
+  const colores=["#1764A5","#4285f4","#1e9e6a","#34a853","#f9ab00","#fbbc04","#ea4335","#7ee2b0"];
+  const particulas=[];
+  const crear=(x,y,angulo,velocidad)=>{
+    particulas.push({
+      x,y,vx:Math.cos(angulo)*velocidad,vy:Math.sin(angulo)*velocidad,
+      ancho:5+Math.random()*6,alto:8+Math.random()*8,
+      color:colores[Math.floor(Math.random()*colores.length)],
+      giro:Math.random()*Math.PI*2,velGiro:(Math.random()-.5)*.28,
+      balanceo:Math.random()*Math.PI*2,forma:Math.random()<.28?"circulo":"rect",
+      nace:performance.now()
+    });
+  };
+  const total=Math.round(130*intensidad);
+  for(let i=0;i<total;i++){
+    const angulo=-Math.PI/2+(Math.random()-.5)*1.9;
+    crear(W/2+(Math.random()-.5)*W*.24,H*.34,angulo,7+Math.random()*8);
+  }
+  const laterales=Math.round(42*intensidad);
+  for(let i=0;i<laterales;i++){
+    crear(-10,H*.78,-Math.PI/3.4+(Math.random()-.5)*.55,9+Math.random()*6);
+    crear(W+10,H*.78,-Math.PI+Math.PI/3.4+(Math.random()-.5)*.55,9+Math.random()*6);
+  }
+  const inicio=performance.now(),duracion=1900;
+  let raf=0,cancelado=false;
+  confetiActivo={cancelar(){cancelado=true;cancelAnimationFrame(raf);canvas.remove();}};
+  const cuadro=ahora=>{
+    if(cancelado)return;
+    const t=ahora-inicio;
+    ctx.clearRect(0,0,W,H);
+    let vivas=0;
+    for(const pt of particulas){
+      pt.vy+=.24;pt.vx*=.985;pt.vy*=.992;
+      pt.x+=pt.vx+Math.sin(pt.balanceo+=.09)*1.1;pt.y+=pt.vy;pt.giro+=pt.velGiro;
+      if(pt.y>H+30)continue;
+      vivas++;
+      const alfa=t>duracion-450?Math.max(0,(duracion-t)/450):1;
+      ctx.save();ctx.globalAlpha=alfa;ctx.translate(pt.x,pt.y);ctx.rotate(pt.giro);
+      ctx.fillStyle=pt.color;
+      if(pt.forma==="circulo"){ctx.beginPath();ctx.arc(0,0,pt.ancho/2,0,Math.PI*2);ctx.fill();}
+      else ctx.fillRect(-pt.ancho/2,-pt.alto/2,pt.ancho,pt.alto*Math.abs(Math.sin(pt.balanceo))+.6);
+      ctx.restore();
+    }
+    if(t<duracion&&vivas>0)raf=requestAnimationFrame(cuadro);
+    else{canvas.remove();if(confetiActivo&&confetiActivo.cancelar)confetiActivo=null;}
+  };
+  raf=requestAnimationFrame(cuadro);
+}
+/* Número que cuenta hacia arriba (totales y resumen), sin brincos raros. */
+function animarNumero(el,destino,formato){
+  if(!el)return;
+  destino=Number(destino)||0;
+  const desde=Number(el.dataset.valor||0);
+  el.dataset.valor=destino;
+  if(movimientoReducido()||desde===destino){el.textContent=formato(destino);return;}
+  const inicio=performance.now(),duracion=620;
+  const paso=ahora=>{
+    const t=Math.min(1,(ahora-inicio)/duracion);
+    const suave=1-Math.pow(1-t,3);
+    el.textContent=formato(desde+(destino-desde)*suave);
+    if(t<1&&Number(el.dataset.valor)===destino)requestAnimationFrame(paso);
+    else el.textContent=formato(destino);
+  };
+  requestAnimationFrame(paso);
+}
+const enteroAnim=n=>String(Math.round(n));
+/* Punto verde que vuela del botón ＋ al carrito. */
+function vueloAlCarrito(origen){
+  if(!origen||movimientoReducido())return;
+  const destino=document.getElementById("panelCarrito");
+  if(!destino)return;
+  const a=origen.getBoundingClientRect(),b=destino.getBoundingClientRect();
+  const punto=document.createElement("div");
+  punto.className="punto-vuelo";
+  punto.style.left=(a.left+a.width/2-10)+"px";
+  punto.style.top=(a.top+a.height/2-10)+"px";
+  document.body.appendChild(punto);
+  requestAnimationFrame(()=>{
+    const dx=(b.left+b.width/2)-(a.left+a.width/2);
+    const dy=(b.top+Math.min(70,b.height/2))-(a.top+a.height/2);
+    punto.style.transform=`translate(${dx}px,${dy}px) scale(.35)`;
+    punto.style.opacity=".25";
+  });
+  setTimeout(()=>punto.remove(),680);
+}
+
 /* ===== Navegación ===== */
 const VISTAS=[
   ["inicio","🏠","Inicio"],["vender","🛒","Vender"],["ventas","🧾","Ventas"],
@@ -365,10 +572,13 @@ function pintarNav(){
 }
 function ir(id){
   vista=id;
-  document.querySelectorAll(".seccion").forEach(s=>s.classList.remove("activa"));
-  document.getElementById("sec-"+id).classList.add("activa");
+  document.querySelectorAll(".seccion").forEach(s=>s.classList.remove("activa","animar"));
+  const sec=document.getElementById("sec-"+id);
+  sec.classList.add("activa");
   pintarNav();pintarTodo();
-  window.scrollTo({top:0,behavior:"smooth"});
+  requestAnimationFrame(()=>sec.classList.add("animar"));
+  setTimeout(()=>sec.classList.remove("animar"),850);
+  window.scrollTo({top:0,behavior:movimientoReducido()?"auto":"smooth"});
 }
 function pintarTodo(){
   pintarResumen();pintarProductos();pintarCarrito();
@@ -377,14 +587,16 @@ function pintarTodo(){
 function pintarResumen(){
   const mes=hoy().slice(0,7);
   const delMes=datos.ventas.filter(v=>v.estado!=="cancelada"&&v.fecha.startsWith(mes));
-  document.getElementById("vendidoMes").textContent=dinero(delMes.reduce((a,v)=>a+v.total,0));
+  animarNumero(document.getElementById("vendidoMes"),delMes.reduce((a,v)=>a+v.total,0),dinero);
   document.getElementById("resumenMes").textContent=delMes.length?
     delMes.length+" venta(s) en "+mes:"Sin ventas todavía";
-  document.getElementById("numVentas").textContent=datos.ventas.filter(v=>v.estado!=="cancelada").length;
-  document.getElementById("numFacturas").textContent=datos.facturas.filter(f=>f.estado!=="cancelada").length;
-  document.getElementById("numCobrar").textContent=dinero(
-    datos.ventas.filter(v=>v.estado==="credito").reduce((a,v)=>a+v.saldo,0));
-  document.getElementById("numCatalogo").textContent=datos.productos.length;
+  animarNumero(document.getElementById("numVentas"),
+    datos.ventas.filter(v=>v.estado!=="cancelada").length,enteroAnim);
+  animarNumero(document.getElementById("numFacturas"),
+    datos.facturas.filter(f=>f.estado!=="cancelada").length,enteroAnim);
+  animarNumero(document.getElementById("numCobrar"),
+    datos.ventas.filter(v=>v.estado==="credito").reduce((a,v)=>a+v.saldo,0),dinero);
+  animarNumero(document.getElementById("numCatalogo"),datos.productos.length,enteroAnim);
   const ultimas=[...datos.ventas].sort((a,b)=>b.creada-a.creada).slice(0,5);
   document.getElementById("ultimasVentas").innerHTML=ultimas.length?ultimas.map(tarjetaVenta).join(""):
     `<div class="vacio"><div class="grande">🛒</div><b>Aún no hay ventas</b>
@@ -422,26 +634,40 @@ function pintarProductos(){
     (!q||(p.nombre+" "+p.codigoBarras+" "+p.codigoInterno).toLowerCase().includes(q)));
   document.getElementById("listaProductos").innerHTML=lista.length?lista.map(p=>{
     const cant=pos.items[p.id]||0;
-    return `<div class="producto ${cant?"en-carrito":""}">
+    return `<div class="producto ${cant?"en-carrito":""}" data-producto="${p.id}">
       <div class="precio">${dinero(p.precio)}</div>
       <div class="nombre">${esc(p.nombre)}</div>
       <div class="meta">${p.tipo==="producto"?"📦 Producto":"🛎️ Servicio"}${p.categoria?" · "+esc(p.categoria):""}
         ${p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined?" · Stock: "+p.stock:""}</div>
       <div class="cantidad">
-        <button aria-label="Quitar uno" onclick="cambiarCantidad('${p.id}',-1)">−</button>
+        <button aria-label="Quitar uno" onclick="cambiarCantidad('${p.id}',-1,this)">−</button>
         <div class="valor">${cant}</div>
-        <button aria-label="Agregar uno" onclick="cambiarCantidad('${p.id}',1)">＋</button>
+        <button aria-label="Agregar uno" onclick="cambiarCantidad('${p.id}',1,this)">＋</button>
       </div></div>`;
   }).join(""):
   `<div class="vacio" style="grid-column:1/-1"><div class="grande">📦</div>
    <b>Sin productos aquí</b>Da de alta productos y servicios en Catálogos, o carga el ejemplo.</div>`;
 }
-function cambiarCantidad(id,delta){
+function cambiarCantidad(id,delta,origen){
   const p=productoDe(id);
-  let cant=Math.max(0,(pos.items[id]||0)+delta);
+  const antes=pos.items[id]||0;
+  let cant=Math.max(0,antes+delta);
   if(p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)cant=Math.min(cant,Math.max(0,p.stock));
   if(cant===0)delete pos.items[id];else pos.items[id]=cant;
   pintarProductos();pintarCarrito();
+  if(cant!==antes&&!movimientoReducido()){
+    const tarjeta=document.querySelector(`[data-producto="${id}"]`);
+    if(tarjeta){
+      tarjeta.classList.add("rebote");
+      const valor=tarjeta.querySelector(".cantidad .valor");
+      if(valor)valor.classList.add("pop");
+    }
+    if(delta>0){
+      vueloAlCarrito(origen);
+      const carrito=document.getElementById("panelCarrito");
+      carrito.classList.remove("latido");void carrito.offsetWidth;carrito.classList.add("latido");
+    }
+  }
 }
 function pintarCarrito(){
   const items=itemsCarrito();
@@ -457,15 +683,15 @@ function pintarCarrito(){
       <div class="linea">
         <div class="info"><b>${esc(it.nombre)}</b><span>${dinero(it.precio)} c/u · IVA incluido</span></div>
         <div class="mini-cantidad">
-          <button onclick="cambiarCantidad('${it.productoId}',-1)">−</button><b>${it.cantidad}</b>
-          <button onclick="cambiarCantidad('${it.productoId}',1)">＋</button>
+          <button onclick="cambiarCantidad('${it.productoId}',-1,this)">−</button><b>${it.cantidad}</b>
+          <button onclick="cambiarCantidad('${it.productoId}',1,this)">＋</button>
         </div>
         <div class="suma">${dinero(it.importe)}</div>
       </div>`).join("")+
       `<div class="totales">
          <div class="r"><span>Subtotal (sin IVA)</span><span>${dinero(t.subtotal)}</span></div>
          <div class="r"><span>IVA incluido</span><span>${dinero(t.iva)}</span></div>
-         <div class="r total"><span>Total</span><span>${dinero(t.total)}</span></div>
+         <div class="r total"><span>Total</span><span id="totalCarrito">${dinero(t.total)}</span></div>
        </div>
        <div class="acciones">
          <button class="btn sec" onclick="pos=nuevoPos();pintarProductos();pintarCarrito()">Vaciar</button>
@@ -473,7 +699,11 @@ function pintarCarrito(){
        </div>`
     :`<div class="vacio" style="margin-top:16px"><div class="grande">🛒</div>
        <b>Carrito vacío</b>Toca ＋ en un producto o servicio para agregarlo.</div>`}`;
+  const totalEl=document.getElementById("totalCarrito");
+  if(totalEl){totalEl.dataset.valor=ultimoTotalCarrito;animarNumero(totalEl,t.total,dinero);}
+  ultimoTotalCarrito=items.length?t.total:0;
 }
+let ultimoTotalCarrito=0;
 function elegirClienteVenta(){
   abrirModal(`<h3>Asignar cliente</h3><div class="desc">El cliente ya debe estar en el catálogo.</div>
     <div class="lista">
@@ -564,14 +794,19 @@ function htmlTotalesVenta(t,cambio){
     <div class="r"><span>IEPS</span><span>${dinero(t.ieps)}</span></div>
     <div class="r"><span>IVA incluido</span><span>${dinero(t.iva)}</span></div>
     <div class="r"><span>Intereses</span><span>${dinero(t.intereses)}</span></div>
-    <div class="r total"><span>Total</span><span>${dinero(t.total)}</span></div>
+    <div class="r total"><span>Total</span><span id="totalPago">${dinero(t.total)}</span></div>
     ${cambio!==null?`<div class="r"><span>Cambio</span><span>${dinero(Math.max(0,cambio))}</span></div>`:""}`;
 }
 function actualizarTotalesPago(){
   const t=desglose(itemsCarrito(),pago);
   const cambio=pago.formaPago==="Efectivo"&&pago.recibido!==""?r2(Number(pago.recibido)-t.total):null;
   const el=document.getElementById("totalesPago");
-  if(el)el.innerHTML=htmlTotalesVenta(t,cambio);
+  if(!el)return;
+  const previo=document.getElementById("totalPago");
+  const desde=previo?Number(previo.dataset.valor||t.total):t.total;
+  el.innerHTML=htmlTotalesVenta(t,cambio);
+  const totalEl=document.getElementById("totalPago");
+  if(totalEl){totalEl.dataset.valor=desde;animarNumero(totalEl,t.total,dinero);}
 }
 function realizarVenta(){
   const items=itemsCarrito();
@@ -609,17 +844,20 @@ function realizarVenta(){
   guardar();
   pos=nuevoPos();pago=null;
   pintarTodo();
-  abrirEticket(venta.id);
+  abrirEticket(venta.id,true);
+  setTimeout(()=>confeti(1),140);
 }
-function abrirEticket(ventaId){
+function abrirEticket(ventaId,recien){
   const v=ventaDe(ventaId);
   abrirModal(`<div class="centrado">
-    <h3>E-Ticket</h3>
+    ${recien?htmlCheck()+"<h3>¡Venta realizada!</h3>":"<h3>E-Ticket</h3>"}
     <div class="desc">Ofrece un servicio más eficiente a tu cliente.<br>
     Que escanee el QR para obtener su comprobante.</div>
+    <div class="ticket">
     ${qrDemo("ETICKET-DEMO-"+v.eticket+"-"+v.folio+"-"+v.total)}
     <div class="principal">${esc(v.folio)} · ${dinero(v.total)}</div>
     <div class="detalle">${esc(v.clienteNombre||"Sin cliente")} · ${esc(v.fecha)} · QR de demostración</div>
+    </div>
     </div>
     <div class="acciones no-imprimir">
       <button class="btn verde" onclick="abrirFacturar('${v.id}')">📄 Facturar</button>
@@ -739,10 +977,11 @@ function guardarAbono(){
   v.saldo=r2(v.saldo-monto);
   if(v.saldo<=0){v.saldo=0;v.estado="pagada";}
   guardar();pintarTodo();
-  abrirModal(`<div class="centrado"><div style="font-size:46px">✅</div>
+  abrirModal(`<div class="centrado">${htmlCheck()}
     <h3>Abono registrado</h3>
     <div class="desc">${esc(v.folio)} · ${v.saldo>0?"Saldo restante "+dinero(v.saldo):"Venta liquidada"}</div></div>
     <div class="acciones"><button class="btn verde" onclick="cerrarModal();ir('cobrar')">Listo</button></div>`);
+  setTimeout(()=>confeti(.55),140);
 }
 
 /* ===== Facturar la venta: rectificar datos fiscales ===== */
@@ -862,6 +1101,7 @@ function generarFactura(){
   v.facturada=true;v.facturaId=factura.id;
   guardar();facturarEstado=null;pintarTodo();
   verFactura(factura.id,true);
+  setTimeout(()=>confeti(1.25),160);
 }
 function pintarFacturas(){
   const filtros=[["todas","Todas"],["timbrada","📄 Timbradas DEMO"],["cancelada","🚫 Canceladas"]];
@@ -886,8 +1126,9 @@ function verFactura(id,recien){
   const f=facturaDe(id);if(!f)return;
   const r=f.receptor;
   abrirModal(`
-    ${recien?`<div class="ok no-imprimir">✅ Factura DEMO generada desde la venta ${esc(f.ventaFolio)}. Aún no timbra ante el SAT.</div>`:""}
-    <div class="factura-doc">
+    ${recien?`<div class="centrado no-imprimir">${htmlCheck()}</div>
+      <div class="ok exito no-imprimir">¡Factura DEMO generada desde la venta ${esc(f.ventaFolio)}!<br>Aún no timbra ante el SAT.</div>`:""}
+    <div class="factura-doc ${recien?"recien":""}">
       <div class="sello-demo">DEMO</div>
       <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap">
         <div><h4>FACTURA</h4><div class="detalle">Folio: ${esc(f.folio)} · Venta ${esc(f.ventaFolio)}</div></div>
@@ -1214,11 +1455,32 @@ function cargarEjemplo(){
 }
 
 /* ===== Modal propio ===== */
+let modalToken=0;
 function abrirModal(html){
-  document.getElementById("modal").innerHTML=html;
-  document.getElementById("fondoModal").classList.add("abierto");
+  modalToken++;
+  const fondo=document.getElementById("fondoModal");
+  const modal=document.getElementById("modal");
+  const yaAbierto=fondo.classList.contains("abierto")&&!fondo.classList.contains("cerrando");
+  fondo.classList.remove("cerrando");
+  modal.innerHTML=html;
+  modal.scrollTop=0;
+  if(yaAbierto){
+    modal.classList.remove("pulso");void modal.offsetWidth;modal.classList.add("pulso");
+  }else{
+    void fondo.offsetWidth; /* fuerza el estado inicial para que escale al abrir */
+    fondo.classList.add("abierto");
+  }
 }
-function cerrarModal(){document.getElementById("fondoModal").classList.remove("abierto");}
+function cerrarModal(){
+  const fondo=document.getElementById("fondoModal");
+  if(!fondo.classList.contains("abierto"))return;
+  const token=++modalToken;
+  fondo.classList.add("cerrando");
+  setTimeout(()=>{
+    if(token!==modalToken)return;
+    fondo.classList.remove("abierto","cerrando");
+  },movimientoReducido()?0:190);
+}
 document.getElementById("fondoModal").addEventListener("click",e=>{
   if(e.target.id==="fondoModal")cerrarModal();
 });
