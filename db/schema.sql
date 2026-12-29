@@ -2,8 +2,21 @@
 -- Folios únicos, precios históricos y auditoría, estilo IQneting.
 SET NAMES utf8mb4;
 
+CREATE TABLE sucursales (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(120) NOT NULL,                -- Matriz, sucursal, etc.
+  direccion VARCHAR(255) NULL,
+  telefono VARCHAR(40) NULL,
+  codigo_postal VARCHAR(5) NULL,               -- lugar de expedición CFDI
+  emoji VARCHAR(16) NOT NULL DEFAULT '🏪',
+  color VARCHAR(9) NULL,
+  activa TINYINT(1) NOT NULL DEFAULT 1,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 CREATE TABLE usuarios (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  sucursal_id BIGINT UNSIGNED NULL,
   nombre VARCHAR(120) NOT NULL,
   correo VARCHAR(190) NOT NULL UNIQUE,
   clave_hash VARCHAR(255) NOT NULL,
@@ -20,6 +33,7 @@ CREATE TABLE clientes (
   codigo_postal VARCHAR(5) NULL,
   regimen_fiscal VARCHAR(3) NULL,
   uso_cfdi VARCHAR(3) NOT NULL DEFAULT 'G03',
+  puntos INT NOT NULL DEFAULT 0,               -- ⭐ 1 punto = $1 al pagar
   activo TINYINT(1) NOT NULL DEFAULT 1,
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_clientes_rfc (rfc)
@@ -30,6 +44,7 @@ CREATE TABLE conceptos (
   nombre VARCHAR(190) NOT NULL,
   tipo ENUM('producto','servicio') NOT NULL DEFAULT 'servicio',
   categoria VARCHAR(80) NULL,
+  marca VARCHAR(80) NULL,
   codigo_barras VARCHAR(40) NULL,
   codigo_interno VARCHAR(40) NULL,
   stock INT NULL,                              -- solo productos
@@ -40,7 +55,8 @@ CREATE TABLE conceptos (
   activo TINYINT(1) NOT NULL DEFAULT 1,
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_conceptos_codigo (codigo_barras),
-  INDEX idx_conceptos_categoria (categoria)
+  INDEX idx_conceptos_categoria (categoria),
+  INDEX idx_conceptos_marca (marca)
 ) ENGINE=InnoDB;
 
 CREATE TABLE cuentas_receptoras (
@@ -54,6 +70,8 @@ CREATE TABLE cuentas_receptoras (
 CREATE TABLE ventas (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   folio VARCHAR(20) NOT NULL UNIQUE,
+  sucursal_id BIGINT UNSIGNED NULL,
+  sucursal_nombre VARCHAR(120) NULL,           -- snapshot histórico
   cliente_id BIGINT UNSIGNED NULL,
   vendedor_id BIGINT UNSIGNED NULL,
   fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -70,9 +88,16 @@ CREATE TABLE ventas (
   total DECIMAL(12,2) NOT NULL DEFAULT 0,
   saldo DECIMAL(12,2) NOT NULL DEFAULT 0,      -- cuentas por cobrar si es crédito
   comision DECIMAL(12,2) NOT NULL DEFAULT 0,
+  puntos_usados INT NOT NULL DEFAULT 0,
+  puntos_ganados INT NOT NULL DEFAULT 0,
+  notas VARCHAR(255) NULL,
+  vence DATE NULL,                             -- ventas a crédito
+  devuelto_total DECIMAL(12,2) NOT NULL DEFAULT 0,
   eticket_token VARCHAR(64) NULL UNIQUE,       -- QR del e-ticket
   CONSTRAINT fk_venta_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
-  INDEX idx_ventas_estado_fecha (estado, fecha)
+  CONSTRAINT fk_venta_sucursal FOREIGN KEY (sucursal_id) REFERENCES sucursales(id),
+  INDEX idx_ventas_estado_fecha (estado, fecha),
+  INDEX idx_ventas_sucursal_fecha (sucursal_id, fecha)
 ) ENGINE=InnoDB;
 
 CREATE TABLE venta_conceptos (
@@ -100,6 +125,9 @@ CREATE TABLE abonos (
 CREATE TABLE facturas (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   folio VARCHAR(20) NOT NULL UNIQUE,
+  sucursal_id BIGINT UNSIGNED NULL,
+  sucursal_nombre VARCHAR(120) NULL,           -- snapshot histórico
+  lugar_expedicion VARCHAR(5) NULL,            -- CP de la sucursal/emisor
   venta_id BIGINT UNSIGNED NULL,               -- la factura nace de una venta
   cliente_id BIGINT UNSIGNED NOT NULL,
   fecha DATE NOT NULL,
@@ -119,7 +147,9 @@ CREATE TABLE facturas (
   timbrado_en TIMESTAMP NULL,
   cancelado_en TIMESTAMP NULL,
   CONSTRAINT fk_factura_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
-  INDEX idx_facturas_estado_fecha (estado, fecha)
+  CONSTRAINT fk_factura_sucursal FOREIGN KEY (sucursal_id) REFERENCES sucursales(id),
+  INDEX idx_facturas_estado_fecha (estado, fecha),
+  INDEX idx_facturas_sucursal_fecha (sucursal_id, fecha)
 ) ENGINE=InnoDB;
 
 CREATE TABLE factura_conceptos (
@@ -134,6 +164,54 @@ CREATE TABLE factura_conceptos (
   iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
   importe DECIMAL(12,2) NOT NULL,
   CONSTRAINT fk_fc_factura FOREIGN KEY (factura_id) REFERENCES facturas(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE cotizaciones (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  folio VARCHAR(20) NOT NULL UNIQUE,
+  sucursal_id BIGINT UNSIGNED NULL,
+  cliente_id BIGINT UNSIGNED NULL,
+  estado ENUM('abierta','convertida','cancelada') NOT NULL DEFAULT 'abierta',
+  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
+  iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+  total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_cotizacion_sucursal FOREIGN KEY (sucursal_id) REFERENCES sucursales(id),
+  CONSTRAINT fk_cotizacion_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE cotizacion_conceptos (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  cotizacion_id BIGINT UNSIGNED NOT NULL,
+  concepto_id BIGINT UNSIGNED NULL,
+  descripcion VARCHAR(255) NOT NULL,
+  cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+  precio_con_iva DECIMAL(12,2) NOT NULL,
+  importe DECIMAL(12,2) NOT NULL,
+  CONSTRAINT fk_cc_cotizacion FOREIGN KEY (cotizacion_id) REFERENCES cotizaciones(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE devoluciones (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  folio VARCHAR(20) NOT NULL UNIQUE,
+  venta_id BIGINT UNSIGNED NOT NULL,
+  sucursal_id BIGINT UNSIGNED NULL,
+  motivo VARCHAR(80) NULL,
+  monto DECIMAL(12,2) NOT NULL DEFAULT 0,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_devolucion_venta FOREIGN KEY (venta_id) REFERENCES ventas(id),
+  CONSTRAINT fk_devolucion_sucursal FOREIGN KEY (sucursal_id) REFERENCES sucursales(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE devolucion_conceptos (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  devolucion_id BIGINT UNSIGNED NOT NULL,
+  concepto_id BIGINT UNSIGNED NULL,
+  descripcion VARCHAR(255) NOT NULL,
+  cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+  precio_con_iva DECIMAL(12,2) NOT NULL,
+  importe DECIMAL(12,2) NOT NULL,
+  CONSTRAINT fk_dc_devolucion FOREIGN KEY (devolucion_id) REFERENCES devoluciones(id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE timbres_movimientos (

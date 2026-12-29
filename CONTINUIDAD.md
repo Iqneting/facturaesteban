@@ -170,3 +170,80 @@ niño de 10 años pueda facturar». Se rediseñó solo la experiencia en
   `alert()`/`confirm()`/`<select>`, 94 `onclick` intactos, llaves CSS
   balanceadas. No subido a GitHub en este ajuste; falta verificación en
   vivo tras subir.
+
+## 2026-12-28 · Sucursales + auditoría AIZU completa
+Guillermo: «el cliente también necesita crear sucursales, así lo puso en
+el documento» y «revisa que no falte nada más». Se auditaron las 5
+láminas de `Facturación AIZU.pptx` (texto + imágenes) contra el sistema.
+
+### 🆕 Sucursales 🏪
+- Catálogo de Sucursales (primera pestaña de Catálogos + tarjeta en
+  Inicio): tarjetas grandes con emoji, nombre protagonista, dirección/
+  teléfono/CP, vendido hoy por sucursal. Crear/editar con selector
+  visual de emoji y color plano; activar/desactivar; eliminar con
+  confirmación propia, pero si tiene ventas NO se borra: la app explica
+  y ofrece desactivar (historial intacto).
+- Sucursal actual: selector «🏪 Estás en: Matriz ▾» en Inicio y en el
+  paso 1 ¿Qué vendes?, con tarjetas grandes y vendido hoy; se recuerda
+  en `localStorage`. Sin sucursales: flujo guiado a crear la primera
+  (sugiere «Matriz», 1 pantalla, solo nombre obligatorio); vender sin
+  sucursal abre ese alta. Migración: datos viejos sin sucursales siguen
+  funcionando y las ventas viejas se muestran como «🏪 Matriz».
+- Cada venta guarda `sucursalId` + snapshot (nombre/emoji/CP); e-ticket
+  y factura DEMO muestran sucursal y lugar de expedición (CP de la
+  sucursal, también en el XML demo). Ventas/Facturas muestran sucursal
+  y filtran por sucursal con chips. Inicio: vendido hoy por sucursal
+  si hay más de una. Ejemplo crea Matriz + Sucursal ejemplo (sin
+  duplicar) y cliente con 50 puntos.
+- `db/schema.sql`: tabla `sucursales`, `sucursal_id` (+ snapshot) en
+  ventas/facturas, `lugar_expedicion`, `usuarios.sucursal_id`.
+
+### Lista de cotejo AIZU
+- ✅ Ya estaba: POS cargar venta + asignar cliente; catálogos previos
+  (clientes, productos/servicios, bancos/cuentas); buscador por nombre/
+  código de barras/código interno; categorías; stock; tipo producto/
+  servicio; verificar venta con desglose IVA incluido (subtotal,
+  descuentos, ISR ret., IEPS, IVA, intereses, total); contado/crédito;
+  forma de pago; cuenta receptora; comisión; cambio; vendedor;
+  e-ticket QR con Facturar/Cerrar; ventas pagadas/facturadas/sin
+  facturar; rectificar datos (razón social, RFC, email, CP, uso CFDI,
+  régimen); cliente/público en general; nacional/extranjero; dirección
+  opcional; notas; folio sustituido; factura CFDI 4.0 DEMO con total
+  con letra, sellos demo, QR y XML descargable; cuentas por cobrar
+  con abonos.
+- 🆕 Agregado ahora (viable en DEMO): sucursales (arriba); ⭐ puntos
+  (cliente con saldo, «Pagar con puntos» 1 punto = $1, gana 1 punto por
+  cada $10, se revierte al cancelar); 📋 cotizaciones (guardar desde
+  el carrito, listar, convertir en venta, cancelar); ↩️ devoluciones
+  (desde la venta, cantidades por producto, motivo, regresa stock,
+  baja saldo a crédito, badge e historial); 🏷️ marca en productos
+  (campo, pill y filtro por chips junto a categorías); 📷 escáner de
+  código de barras con cámara si el navegador lo permite (fallback
+  amable al buscador); notas de venta y búsqueda por vendedor/
+  sucursal/notas; resumen hoy/mes en Ventas (dashboard simple);
+  crédito con días (15/30/60) y vencimiento en Por cobrar; ⚙️ Ajustes
+  con datos del emisor (razón social/RFC/régimen/CP) usados en factura
+  y XML demo; ✉️ enviar factura por correo (mailto) e imprimir
+  e-ticket. Esquema: `clientes.puntos`, `conceptos.marca`, puntos/
+  notas/vence/devoluciones en ventas, tablas `cotizaciones` (+
+  conceptos) y `devoluciones` (+ conceptos).
+- ⏳ Pendiente y por qué: timbrado real, sellos/UUID reales, cancelación
+  ante SAT y complemento de pago (falta PAC + saldo de timbres, datos
+  fiscales reales del emisor y CSD); backend MariaDB + login/roles/
+  vendedor por usuario y stock por sucursal (hoy `localStorage` DEMO,
+  stock global); QR de autofactura real y envío de correo automático
+  (requiere backend); CRM, Pedidos y Rutas completos: en las capturas
+  aparecen como módulos de otro sistema (grisados), fuera de alcance
+  de venta/facturación; no se inventaron. Si Esteban los necesita, se
+  cotizan aparte.
+- Probado: `node --check` OK; flujo Node con DOM simulado, 27
+  aserciones OK (migración sin sucursales, crear/elegir sucursal,
+  vender con puntos 2×$116−50=$182 y saldo 50→18, e-ticket/factura con
+  sucursal y lugar de expedición 06100, filtros por sucursal, no
+  borrar con ventas + desactivar, cotización→venta, devolución con
+  regreso de stock, ejemplo sin duplicar, persistencia). Grep
+  `gradient` = 0; sin `alert()`/`confirm()`/`<select>`; 147 `onclick`
+  todos con función existente; llaves CSS 481/481. (Ids `totalesPago`/
+  `errorForm` aparecen en ramas excluyentes/modales únicos.)
+  No probado en navegador real; falta verificación en vivo tras subir.
+  No subido a GitHub en este ajuste.
