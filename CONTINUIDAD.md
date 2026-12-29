@@ -452,3 +452,14 @@ fuera de `public_html` creándose en paralelo, formato
   REALIZAR VENTA + Volver en una fila) y padding inferior en PC a 172px
   para que el dock no tape la última tarjeta. Pruebas: node --check OK,
   gradient=0. Falta verlo en navegador real. No subido a GitHub.
+- 2026-12-28: vender/facturar más fácil (venta normal en 3 toques, factura
+  en 1): botón ⚡ Venta rápida con confirmación del total (contado,
+  efectivo, público en general), Cobrar preseleccionado con la última
+  forma de pago recordada en el equipo y sucursal recordada, interruptor
+  en Ajustes «🧾 Facturar solo al vender» (apagado por defecto; factura a
+  público en general sola y el e-ticket muestra Factura lista con
+  ver/descargar), e-ticket con principal según contexto (FACTURAR 1 toque
+  a público en general o TERMINAR gigante si ya facturó, con opción de
+  cliente con RFC), favoritos/más vendidos primero, buscar+Enter agrega
+  el primero y escáner agrega y suma solo. Pruebas: node --check OK,
+  gradient=0, onclick completos. No subido a GitHub.

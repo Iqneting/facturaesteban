@@ -1040,6 +1040,29 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     .app{padding-bottom:172px}
     html{scroll-padding-bottom:172px}
   }
+  /* Venta en 3 toques / factura en 1 */
+  .btn-rapida{background:#fff3d6;color:#7a5200;border:2px solid #f9ab00;border-radius:20px;
+    padding:16px 14px;font-size:17px;font-weight:900;white-space:nowrap;min-height:60px;
+    box-shadow:0 10px 22px rgba(249,171,0,.28)}
+  .btn-rapida:active{transform:scale(.97)}
+  .pill.favorito{background:#fff3d6;color:#7a5200}
+  .interruptor{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#fff;
+    border:2px solid var(--borde-fino);border-radius:20px;padding:14px 16px;margin:12px 0;font-weight:900}
+  .interruptor .pista{margin-left:auto;flex:0 0 62px;width:62px;height:36px;border-radius:999px;
+    background:#cbd5e1;position:relative;transition:background .2s ease}
+  .interruptor .pista::after{content:"";position:absolute;top:4px;left:4px;width:28px;height:28px;
+    border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.25);transition:left .2s ease}
+  .interruptor[aria-checked="true"] .pista{background:#1e9e6a}
+  .interruptor[aria-checked="true"] .pista::after{left:30px}
+  .interruptor small{display:block;color:var(--suave);font-weight:700;margin-top:2px}
+  @media(max-width:560px){
+    .barra-cobro .fila-barra{gap:7px;padding:9px}
+    .barra-cobro .total-barra .lab{display:none}
+    .barra-cobro .total-barra .cifra{font-size:23px}
+    .btn-rapida{font-size:14.5px;padding:13px 9px;min-height:56px}
+    .btn-cobrar{font-size:18px;padding:15px 12px;min-height:56px}
+    .btn-detalle{padding:12px 8px;font-size:13px}
+  }
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -1107,7 +1130,7 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     </div>
     <div id="selectorSucursalVender"></div>
     <div class="fila-buscar">
-      <input class="buscar" id="buscarProducto" placeholder="🔎 Buscar producto o servicio" oninput="pos.busqueda=this.value;pintarProductos()">
+      <input class="buscar" id="buscarProducto" placeholder="🔎 Buscar y Enter para agregar" enterkeyhint="search" oninput="pos.busqueda=this.value;pintarProductos()" onkeydown="if(event.key==='Enter'){event.preventDefault();agregarPrimeroBusqueda()}">
       <button class="btn-escanear" aria-label="Escanear código de barras" title="Escanear código de barras" onclick="escanearCodigo()">📷</button>
     </div>
     <div class="chips" id="chipsCategorias"></div>
@@ -1649,9 +1672,15 @@ function pintarProductos(){
   document.getElementById("chipsCategorias").innerHTML=categorias().map(cat=>
     `<button class="chip ${pos.categoria===cat?"sel":""}" data-cat="${esc(cat)}" onclick="pos.categoria=this.dataset.cat;pintarProductos()">${emojiCategoria(cat)} ${esc(cat)}</button>`).join("");
   const q=(pos.busqueda||"").toLowerCase();
+  const ventasPorProducto={};
+  datos.ventas.forEach(v=>{if(v.estado!=="cancelada")(v.items||[]).forEach(it=>{
+    ventasPorProducto[it.productoId]=(ventasPorProducto[it.productoId]||0)+(Number(it.cantidad)||0);});});
   const lista=datos.productos.filter(p=>
     (pos.categoria==="Todas"||p.categoria===pos.categoria||p.marca===pos.categoria)&&
-    (!q||(p.nombre+" "+p.codigoBarras+" "+p.codigoInterno).toLowerCase().includes(q)));
+    (!q||(p.nombre+" "+p.codigoBarras+" "+p.codigoInterno).toLowerCase().includes(q)))
+    .sort((a,b)=>((b.favorito?1:0)-(a.favorito?1:0))||
+      ((ventasPorProducto[b.id]||0)-(ventasPorProducto[a.id]||0))||
+      String(a.nombre).localeCompare(String(b.nombre),"es"));
   document.getElementById("listaProductos").innerHTML=lista.length?lista.map(p=>{
     const cant=pos.items[p.id]||0;
     const conStock=p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined;
@@ -1669,7 +1698,7 @@ function pintarProductos(){
         ${p.categoria?`<span class="pill cat">${emojiCategoria(p.categoria)} ${esc(p.categoria)}</span>`:""}
         ${p.marca?`<span class="pill marca">🏷️ ${esc(p.marca)}</span>`:""}
         ${conStock?`<span class="pill ${existencia<=(p.stockMinimo??3)?"stock-bajo":""}">${existencia<=0?"🔴 Agotado":existencia<=(p.stockMinimo??3)?"⚠️":"✅"} Quedan ${existencia}</span>`:""}
-        <span class="pill iva">🧾 IVA ✓</span>
+        ${p.favorito?`<span class="pill favorito">⭐ Favorito</span>`:""}<span class="pill iva">🧾 IVA ✓</span>
       </div>
       <div class="precio">${dinero(p.precio)}</div>
       ${cant?`<div class="cantidad">
@@ -1749,10 +1778,11 @@ function pintarCarrito(){
     </div>`:""}
     <div class="fila-barra">
       <div class="total-barra">
-        <div class="lab">${items.length?piezas+" pieza(s) · toca COBRAR":"Toca un producto para vender"}</div>
+        <div class="lab">${items.length?piezas+" pieza(s) · ⚡ rápida o COBRAR":"Toca un producto para vender"}</div>
         <div class="cifra" id="totalCarrito">${dinero(t.total)}</div>
       </div>
-      ${items.length?`<button class="btn-detalle" onclick="carritoAbierto=!carritoAbierto;pintarCarrito()">${carritoAbierto?"Ocultar":"🧾 Detalle"}</button>`:""}
+      ${items.length?`<button class="btn-detalle" onclick="carritoAbierto=!carritoAbierto;pintarCarrito()">${carritoAbierto?"Ocultar":"🧾 Detalle"}</button>
+      <button class="btn-rapida" onclick="confirmarVentaRapida()" aria-label="Venta rápida: contado en efectivo a público en general">⚡ Venta rápida</button>`:""}
       <button class="btn-cobrar" ${items.length?"":"disabled"} onclick="abrirPago()">💵 COBRAR →</button>
     </div>`;
   const totalEl=document.getElementById("totalCarrito");
@@ -1760,6 +1790,39 @@ function pintarCarrito(){
   ultimoTotalCarrito=items.length?t.total:0;
 }
 let ultimoTotalCarrito=0;
+function agregarPrimeroBusqueda(){
+  const q=(pos.busqueda||"").toLowerCase().trim();
+  if(!q)return;
+  const p=datos.productos.find(x=>(x.codigoBarras||"").toLowerCase()===q)||
+    datos.productos.find(x=>(x.nombre+" "+x.codigoBarras+" "+x.codigoInterno).toLowerCase().includes(q));
+  if(!p)return;
+  cambiarCantidad(p.id,1,null);
+  pos.busqueda="";const b=document.getElementById("buscarProducto");if(b)b.value="";
+  pintarProductos();
+}
+function confirmarVentaRapida(){
+  const items=itemsCarrito();if(!items.length)return;
+  const t=desglose(items);
+  const piezas=items.reduce((a,it)=>a+it.cantidad,0);
+  abrirModal(`<div class="centrado"><div style="font-size:52px">⚡</div>
+    <h3>Venta rápida</h3>
+    <div class="desc">De contado, en efectivo, a público en general.<br>
+    ${piezas} pieza(s) · ${esc(sucursalActual()?sucursalActual().nombre:"")}</div>
+    <div class="total-gigante"><div class="lab">Total</div>
+      <div class="cifra">${dinero(t.total)}</div>
+      <div class="desglose">Subtotal ${dinero(t.subtotal)} + IVA ${dinero(t.iva)}</div></div></div>
+    <div class="pie-modal no-imprimir">
+      <button class="btn-gigante" onclick="ventaRapida()">⚡ COBRAR ${dinero(t.total)}</button>
+      <button class="btn-volver" onclick="cerrarModal()">← Volver</button></div>`);
+}
+function ventaRapida(){
+  if(!itemsCarrito().length)return;
+  pos.clienteId=null;
+  pago={tipo:"contado",formaPago:"Efectivo",cuentaId:datos.cuentas[0]?.id||null,
+        descuentos:0,isr:0,ieps:0,intereses:0,comision:0,recibido:"",
+        vendedor:pos.vendedor||"",usarPuntos:false,diasCredito:30,notas:"",mas:false};
+  realizarVenta();
+}
 function elegirClienteVenta(desde){
   const volver=desde==="pago"?"pintarPago()":"pintarCarrito()";
   abrirModal(`<h3>¿Quién compra?</h3><div class="desc">Toca un cliente, o deja público en general.</div>
@@ -1793,10 +1856,14 @@ function pasosHtml(actual){
 }
 const ICONOS_PAGO={"Efectivo":"💵","Transferencia":"🏦","Tarjeta de crédito":"💳",
   "Tarjeta de débito":"🏧","Por definir":"❓"};
+const ultimaFormaPago=()=>{
+  try{const f=localStorage.getItem("factura-ultima-forma-pago");
+    return FORMAS_PAGO.some(([n])=>n===f)?f:"Efectivo";}catch(e){return "Efectivo";}
+};
 function abrirPago(){
   const items=itemsCarrito();
   if(!items.length)return;
-  pago={tipo:"contado",formaPago:"Efectivo",cuentaId:datos.cuentas[0]?.id||null,
+  pago={tipo:"contado",formaPago:ultimaFormaPago(),cuentaId:datos.cuentas[0]?.id||null,
         descuentos:0,isr:0,ieps:0,intereses:0,comision:0,recibido:"",vendedor:pos.vendedor||"",
         usarPuntos:false,diasCredito:30,notas:"",mas:false};
   pintarPago();
@@ -1950,6 +2017,8 @@ function realizarVenta(){
   moverStock(items,sucursal.id,-1,"Venta",venta.folio);
   if(cliente)cliente.puntos=Math.max(0,(cliente.puntos||0)-venta.puntosUsados)+venta.puntosGanados;
   datos.ventas.push(venta);
+  try{localStorage.setItem("factura-ultima-forma-pago",venta.formaPago);}catch(e){}
+  if(datos.negocio&&datos.negocio.facturarSolo)crearFacturaPublico(venta);
   guardar();
   pos=nuevoPos();pago=null;carritoAbierto=false;
   pintarTodo();
@@ -1970,14 +2039,18 @@ function abrirEticket(ventaId,recien){
     <div class="detalle">${esc(datos.negocio.mensajeTicket||"")}${datos.negocio.redes?" · "+esc(datos.negocio.redes):""}</div>
     </div>
     </div>
+    ${v.facturada&&v.facturaId?`<div class="ok">🧾 Factura lista · ${esc((facturaDe(v.facturaId)||{}).folio||"")}</div>`:""}
     <div class="no-imprimir pie-modal">
       ${v.estado!=="cancelada"&&!v.facturada?
-        `<button class="btn-gigante" onclick="abrirFacturar('${v.id}')">🧾 FACTURAR</button>`:""}
+        `<button class="btn-gigante" onclick="facturarPublicoUnToque('${v.id}')">🧾 FACTURAR</button>
+         <button class="btn sec" onclick="abrirFacturar('${v.id}')">👤 Facturar a un cliente con RFC</button>`:""}
       ${v.facturada&&v.facturaId?
-        `<button class="btn-gigante" onclick="verFactura('${v.facturaId}')">🧾 VER FACTURA</button>`:""}
+        `<button class="btn-gigante" onclick="cerrarModal();ir('${recien?"inicio":"ventas"}')">✅ TERMINAR</button>
+         <button class="btn sec" onclick="verFactura('${v.facturaId}')">🧾 Ver factura</button>
+         <button class="btn sec" onclick="descargarXml('${v.facturaId}')">⬇️ Descargar factura</button>`:""}
       <button class="btn sec" onclick="window.print()">🖨️ Imprimir ticket</button>
       <button class="btn sec" onclick="compartirVenta('${v.id}')">💬 WhatsApp</button>
-      <button class="btn-terminar" onclick="cerrarModal();ir('${recien?"inicio":"ventas"}')">✅ TERMINAR</button>
+      ${v.facturada&&v.facturaId?"":`<button class="btn-terminar" onclick="cerrarModal();ir('${recien?"inicio":"ventas"}')">✅ TERMINAR</button>`}
     </div>`);
 }
 
@@ -2274,6 +2347,36 @@ function pintarFacturar(){
     <div class="pie-modal no-imprimir"><div id="errorFacturar"></div>
     <button class="btn-gigante" onclick="generarFactura()">🧾 GENERAR FACTURA</button>
     <button class="btn-volver" onclick="cerrarModal();ir('ventas')">Omitir por ahora</button></div>`);
+}
+function crearFacturaPublico(v){
+  if(!v||v.facturada)return facturaDe(v&&v.facturaId)||null;
+  const forma=FORMAS_PAGO.find(([nombre])=>nombre===v.formaPago)||["Por definir","99"];
+  const factura={
+    id:uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
+    ventaId:v.id,ventaFolio:v.folio,fecha:hoy(),creada:Date.now(),
+    estado:"timbrada",demo:true,tipoReceptor:"Nacional",publico:true,
+    receptor:{razonSocial:"PÚBLICO EN GENERAL",rfc:"XAXX010101000",email:"",
+              cp:datos.emisor.cp||"",uso:"S01",regimen:"616",direccion:""},
+    sucursalId:v.sucursalId||null,sucursalNombre:nombreSucursalVenta(v),
+    sucursalEmoji:emojiSucursalVenta(v),serie:serieSucursal(v.sucursalId),tipoDocumento:"factura",
+    lugarExpedicion:v.sucursalCp||datos.emisor.cp||"",
+    emisor:{...datos.emisor},notas:"",folioSustituido:"",
+    items:v.items.map(it=>({...it})),
+    subtotal:v.subtotal,descuento:v.descuentos,ieps:v.ieps,iva:v.iva,total:v.total,
+    formaPago:v.formaPago,formaPagoSat:forma[1],
+    metodoPago:v.tipo==="credito"?"PPD":"PUE",
+    uuid:"DEMO-"+uid().toUpperCase()+"-"+uid().toUpperCase()
+  };
+  datos.facturas.push(factura);
+  v.facturada=true;v.facturaId=factura.id;
+  return factura;
+}
+function facturarPublicoUnToque(ventaId){
+  const v=ventaDe(ventaId);if(!v||v.estado==="cancelada")return;
+  const factura=crearFacturaPublico(v);
+  guardar();pintarTodo();
+  if(factura)verFactura(factura.id,true);
+  setTimeout(()=>confeti(1.25),160);
 }
 function generarFactura(){
   const v=ventaDe(facturarEstado.ventaId);
@@ -2688,6 +2791,10 @@ function abrirProducto(id){
       <div>${campoForm("Clave SAT producto/servicio","clave")}</div>
       <div>${campoForm("Unidad SAT","unidad")}</div>
     </div>
+    <button type="button" class="interruptor" role="switch" aria-checked="${formEstado.favorito?"true":"false"}"
+      onclick="formEstado.favorito=!formEstado.favorito;this.setAttribute('aria-checked',formEstado.favorito?'true':'false')">
+      <span>⭐ Favorito<small>Sale primero al vender.</small></span>
+      <span class="pista" aria-hidden="true"></span></button>
     <label class="campo">IVA incluido en el precio</label>
     <div class="chips" id="chipsIva">
       ${[16,0].map(v=>`<button class="chip ${Number(formEstado.iva)===v?"sel":""}" data-iva="${v}"
@@ -2717,7 +2824,7 @@ function guardarProducto(id){
     stock:formEstado.tipo==="producto"?stock:null,precio,
     costo:r2(formEstado.costo),precioMayoreo:r2(formEstado.precioMayoreo),
     stockMinimo:Math.max(0,Math.floor(Number(formEstado.stockMinimo)||0)),
-    stockSucursales:(id&&productoDe(id).stockSucursales)||{},
+    stockSucursales:(id&&productoDe(id).stockSucursales)||{},favorito:!!formEstado.favorito,
     iva:Number(formEstado.iva)||0,
     clave:String(formEstado.clave||"01010101").trim()||"01010101",
     unidad:String(formEstado.unidad||"E48 · Servicio").trim()||"E48 · Servicio"};
@@ -3093,6 +3200,12 @@ function abrirAjustes(){
       <div>${campoForm("Redes sociales","redes")}</div>
     </div>
     ${campoForm("Mensaje en el ticket","mensajeTicket")}
+    <button type="button" class="interruptor" role="switch" id="interruptorFacturarSolo"
+      aria-checked="${formEstado.facturarSolo?"true":"false"}"
+      onclick="formEstado.facturarSolo=!formEstado.facturarSolo;this.setAttribute('aria-checked',formEstado.facturarSolo?'true':'false')">
+      <span>🧾 Facturar solo al vender
+      <small>Al cobrar, la factura a público en general se hace sola.</small></span>
+      <span class="pista" aria-hidden="true"></span></button>
     <label class="campo">Ancho de ticket térmico</label>
     <div class="chips" id="chipsAncho">${[58,80].map(a=>
       `<button class="chip ${Number(formEstado.anchoTicket)===a?"sel":""}" data-ancho="${a}"
@@ -3133,6 +3246,7 @@ function guardarAjustes(){
     telefono:String(formEstado.telefono||"").trim(),
     redes:String(formEstado.redes||"").trim(),
     mensajeTicket:String(formEstado.mensajeTicket||"").trim(),
+    facturarSolo:!!formEstado.facturarSolo,
     anchoTicket:Number(formEstado.anchoTicket)===58?58:80};
   guardar();cerrarModal();pintarTodo();
 }
@@ -3161,12 +3275,12 @@ async function escanearCodigo(){
       const codigos=await detector.detect(video).catch(()=>[]);
       if(codigos.length){
         const codigo=codigos[0].rawValue;parar();
-        pos.busqueda=codigo;
+        pos.busqueda="";
         const buscador=document.getElementById("buscarProducto");
-        if(buscador)buscador.value=codigo;
-        cerrarModal();pintarProductos();
+        if(buscador)buscador.value="";
+        cerrarModal();
         const p=datos.productos.find(x=>x.codigoBarras===codigo);
-        if(p)cambiarCantidad(p.id,1,null);
+        if(p)cambiarCantidad(p.id,1,null);else pintarProductos();
         return;
       }
       await new Promise(r=>setTimeout(r,250));
@@ -3746,7 +3860,8 @@ function normalizarDatos(d){
   d.sucursalActualId=d.sucursalActualId||null;
   d.emisor=d.emisor||{razonSocial:"ESTEBAN",rfc:"",regimen:"616",cp:""};
   d.negocio=Object.assign({nombre:"",logo:"🧾",mensajeTicket:"¡Gracias por tu compra!",
-    telefono:"",redes:"",anchoTicket:80},d.negocio||{});
+    telefono:"",redes:"",anchoTicket:80,facturarSolo:false},d.negocio||{});
+  d.negocio.facturarSolo=!!d.negocio.facturarSolo;
   d.clientes.forEach(c=>{if(c.puntos===undefined)c.puntos=0;c.telefono=c.telefono||"";});
   d.productos.forEach(p=>{
     p.costo=Number(p.costo)||0;p.precioMayoreo=Number(p.precioMayoreo)||0;
