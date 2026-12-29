@@ -1,0 +1,23 @@
+# Secretos: nunca al repo
+config.php
+*.cer
+*.key
+*.pem
+.env
+.env.*
+
+# Respaldos y datos locales
+*.sql.bak
+*.bak
+*.zip
+respaldos/
+datos/
+uploads/
+xml/
+pdf/
+
+# Sistema operativo / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

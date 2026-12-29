@@ -1,0 +1,156 @@
+-- Facturación Esteban · MariaDB (Hostinger)
+-- Folios únicos, precios históricos y auditoría, estilo IQneting.
+SET NAMES utf8mb4;
+
+CREATE TABLE usuarios (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(120) NOT NULL,
+  correo VARCHAR(190) NOT NULL UNIQUE,
+  clave_hash VARCHAR(255) NOT NULL,
+  rol ENUM('admin','facturista') NOT NULL DEFAULT 'facturista',
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE clientes (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(190) NOT NULL,
+  rfc VARCHAR(13) NOT NULL,
+  correo VARCHAR(190) NULL,
+  codigo_postal VARCHAR(5) NULL,
+  regimen_fiscal VARCHAR(3) NULL,
+  uso_cfdi VARCHAR(3) NOT NULL DEFAULT 'G03',
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_clientes_rfc (rfc)
+) ENGINE=InnoDB;
+
+CREATE TABLE conceptos (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(190) NOT NULL,
+  tipo ENUM('producto','servicio') NOT NULL DEFAULT 'servicio',
+  categoria VARCHAR(80) NULL,
+  codigo_barras VARCHAR(40) NULL,
+  codigo_interno VARCHAR(40) NULL,
+  stock INT NULL,                              -- solo productos
+  clave_sat VARCHAR(8) NOT NULL DEFAULT '01010101',
+  unidad_sat VARCHAR(10) NOT NULL DEFAULT 'E48',
+  precio_con_iva DECIMAL(12,2) NOT NULL DEFAULT 0,  -- precios ya incluyen IVA
+  iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_conceptos_codigo (codigo_barras),
+  INDEX idx_conceptos_categoria (categoria)
+) ENGINE=InnoDB;
+
+CREATE TABLE cuentas_receptoras (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  nombre VARCHAR(120) NOT NULL,                -- Caja principal, banco y cuenta
+  banco VARCHAR(80) NULL,
+  cuenta VARCHAR(40) NULL,
+  activo TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+
+CREATE TABLE ventas (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  folio VARCHAR(20) NOT NULL UNIQUE,
+  cliente_id BIGINT UNSIGNED NULL,
+  vendedor_id BIGINT UNSIGNED NULL,
+  fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  tipo ENUM('contado','credito') NOT NULL DEFAULT 'contado',
+  estado ENUM('pagada','credito','cancelada') NOT NULL DEFAULT 'pagada',
+  forma_pago VARCHAR(40) NULL,
+  cuenta_receptora_id BIGINT UNSIGNED NULL,
+  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,   -- desglosado del precio con IVA
+  descuentos DECIMAL(12,2) NOT NULL DEFAULT 0,
+  isr_retenido DECIMAL(12,2) NOT NULL DEFAULT 0,
+  ieps DECIMAL(12,2) NOT NULL DEFAULT 0,
+  iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+  intereses DECIMAL(12,2) NOT NULL DEFAULT 0,
+  total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  saldo DECIMAL(12,2) NOT NULL DEFAULT 0,      -- cuentas por cobrar si es crédito
+  comision DECIMAL(12,2) NOT NULL DEFAULT 0,
+  eticket_token VARCHAR(64) NULL UNIQUE,       -- QR del e-ticket
+  CONSTRAINT fk_venta_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
+  INDEX idx_ventas_estado_fecha (estado, fecha)
+) ENGINE=InnoDB;
+
+CREATE TABLE venta_conceptos (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  venta_id BIGINT UNSIGNED NOT NULL,
+  concepto_id BIGINT UNSIGNED NULL,
+  descripcion VARCHAR(255) NOT NULL,
+  cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+  precio_con_iva DECIMAL(12,2) NOT NULL,       -- snapshot histórico
+  iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+  importe DECIMAL(12,2) NOT NULL,
+  CONSTRAINT fk_vc_venta FOREIGN KEY (venta_id) REFERENCES ventas(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE abonos (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  venta_id BIGINT UNSIGNED NOT NULL,
+  monto DECIMAL(12,2) NOT NULL,
+  forma_pago VARCHAR(40) NULL,
+  cuenta_receptora_id BIGINT UNSIGNED NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_abono_venta FOREIGN KEY (venta_id) REFERENCES ventas(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE facturas (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  folio VARCHAR(20) NOT NULL UNIQUE,
+  venta_id BIGINT UNSIGNED NULL,               -- la factura nace de una venta
+  cliente_id BIGINT UNSIGNED NOT NULL,
+  fecha DATE NOT NULL,
+  estado ENUM('borrador','timbrada','cancelada') NOT NULL DEFAULT 'borrador',
+  metodo_pago VARCHAR(40) NULL,
+  forma_pago_sat VARCHAR(2) NULL,
+  tipo_pago ENUM('PUE','PPD') NOT NULL DEFAULT 'PUE',
+  uso_cfdi VARCHAR(3) NOT NULL DEFAULT 'G03',
+  subtotal DECIMAL(12,2) NOT NULL DEFAULT 0,
+  iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+  total DECIMAL(12,2) NOT NULL DEFAULT 0,
+  uuid CHAR(36) NULL UNIQUE,
+  xml_ruta VARCHAR(255) NULL,
+  pdf_ruta VARCHAR(255) NULL,
+  creada_por BIGINT UNSIGNED NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  timbrado_en TIMESTAMP NULL,
+  cancelado_en TIMESTAMP NULL,
+  CONSTRAINT fk_factura_cliente FOREIGN KEY (cliente_id) REFERENCES clientes(id),
+  INDEX idx_facturas_estado_fecha (estado, fecha)
+) ENGINE=InnoDB;
+
+CREATE TABLE factura_conceptos (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  factura_id BIGINT UNSIGNED NOT NULL,
+  concepto_id BIGINT UNSIGNED NULL,
+  descripcion VARCHAR(255) NOT NULL,          -- snapshot histórico
+  clave_sat VARCHAR(8) NOT NULL,
+  unidad_sat VARCHAR(10) NOT NULL,
+  cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+  precio_unitario DECIMAL(12,2) NOT NULL,     -- snapshot histórico
+  iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+  importe DECIMAL(12,2) NOT NULL,
+  CONSTRAINT fk_fc_factura FOREIGN KEY (factura_id) REFERENCES facturas(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE timbres_movimientos (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  tipo ENUM('compra','uso','ajuste') NOT NULL,
+  cantidad INT NOT NULL,
+  factura_id BIGINT UNSIGNED NULL,
+  nota VARCHAR(255) NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE auditoria (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  usuario_id BIGINT UNSIGNED NULL,
+  accion VARCHAR(80) NOT NULL,
+  entidad VARCHAR(40) NOT NULL,
+  entidad_id BIGINT UNSIGNED NULL,
+  detalle JSON NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

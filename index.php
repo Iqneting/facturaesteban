@@ -1,0 +1,1229 @@
+<?php
+// Facturación Esteban — IQneting
+// Base visual DEMO: venta POS → e-ticket → facturar la venta (flujo AIZU).
+// PHP solo es contenedor; la lógica vive en HTML/CSS/JS vanilla inline.
+// Todavía NO timbra ante el SAT: falta conectar PAC, datos fiscales y CSD.
+// Los datos se guardan en localStorage del navegador, solo para validar.
+header('Content-Type: text/html; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+?>
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ventas y facturación · Esteban</title>
+<style>
+  :root{
+    --azul:#1764A5; --azul-osc:#0f4c7e; --verde:#1e9e6a; --verde-suave:#e6f6ee;
+    --fondo:#f4f7fa; --tarjeta:#fff; --texto:#17212b; --suave:#64748b;
+    --borde:#e2e8f0; --ambar:#b7791f; --ambar-suave:#fff6e0;
+    --rojo:#c0392b; --rojo-suave:#fdecea; --radio:20px;
+    --sombra:0 8px 28px rgba(15,76,126,.08);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:Manrope,"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--fondo);color:var(--texto)}
+  button,input,textarea{font:inherit}
+  button{cursor:pointer;border:0;background:none;color:inherit}
+  .app{max-width:1180px;margin:0 auto;padding:18px 16px 116px}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0 18px}
+  .logo{width:54px;height:54px;border-radius:16px;background:var(--azul);color:#fff;display:grid;place-items:center;font-size:27px}
+  h1{font-size:28px;line-height:1.05;margin:0;letter-spacing:-.02em}
+  .sub{color:var(--suave);margin-top:4px;font-size:15px}
+  .badge{margin-left:auto;background:var(--ambar-suave);color:var(--ambar);font-weight:800;padding:9px 13px;border-radius:999px;font-size:13px}
+  .hero{background:var(--tarjeta);border:1px solid var(--borde);border-radius:26px;box-shadow:var(--sombra);padding:22px;display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:center}
+  .etiqueta{color:var(--suave);font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:.06em}
+  .monto{font-size:52px;font-weight:900;letter-spacing:-.04em;line-height:1;margin:8px 0}
+  .nota{color:var(--suave)}
+  .btn-grande{background:var(--verde);color:#fff;border-radius:18px;padding:20px;font-size:20px;font-weight:900;width:100%;box-shadow:0 10px 24px rgba(30,158,106,.25)}
+  .btn-grande:active{transform:scale(.99)}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+  .card{background:var(--tarjeta);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);padding:18px;text-align:left;width:100%}
+  .card .icono{font-size:24px}
+  .card .num{font-size:30px;font-weight:900;letter-spacing:-.03em;margin:6px 0 2px}
+  .card .lab{color:var(--suave);font-weight:700;font-size:14px}
+  .tabs{display:flex;gap:10px;overflow-x:auto;padding:4px 0 14px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{background:#fff;border:1px solid var(--borde);padding:12px 18px;border-radius:999px;font-weight:800;white-space:nowrap}
+  .tab.activa{background:var(--azul);color:#fff;border-color:var(--azul)}
+  .seccion{display:none}.seccion.activa{display:block}
+  .fila-titulo{display:flex;align-items:center;gap:12px;margin:8px 0 14px;flex-wrap:wrap}
+  .fila-titulo h2{margin:0;font-size:23px;letter-spacing:-.02em}
+  .btn{background:var(--azul);color:#fff;font-weight:800;border-radius:14px;padding:12px 16px}
+  .btn.sec{background:#fff;color:var(--azul);border:1px solid var(--borde)}
+  .btn.verde{background:var(--verde)}
+  .btn.rojo{background:var(--rojo-suave);color:var(--rojo)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .derecha{margin-left:auto}
+  .buscar{width:100%;border:1px solid var(--borde);background:#fff;border-radius:16px;padding:15px 16px;font-size:16px;outline:none;margin-bottom:12px}
+  .buscar:focus{border-color:var(--azul);box-shadow:0 0 0 4px rgba(23,100,165,.12)}
+  .chips{display:flex;flex-wrap:wrap;gap:9px;margin:8px 0 14px}
+  .chip{background:#fff;border:1.5px solid var(--borde);border-radius:999px;padding:10px 15px;font-weight:800}
+  .chip.sel{background:var(--azul);border-color:var(--azul);color:#fff}
+  .lista{display:grid;gap:12px}
+  .item{background:#fff;border:1px solid var(--borde);border-radius:var(--radio);padding:17px;display:flex;gap:14px;align-items:center;box-shadow:var(--sombra);text-align:left;width:100%}
+  .avatar{width:50px;height:50px;flex:0 0 50px;border-radius:16px;background:#eaf3fa;color:var(--azul);display:grid;place-items:center;font-weight:900;font-size:19px}
+  .principal{font-weight:900;font-size:17px}
+  .detalle{color:var(--suave);margin-top:3px;font-size:14px}
+  .importe{margin-left:auto;text-align:right;font-weight:900;font-size:19px;white-space:nowrap}
+  .estado{display:inline-block;margin:6px 6px 0 0;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:900}
+  .estado.pagada,.estado.facturada,.estado.timbrada{background:var(--verde-suave);color:var(--verde)}
+  .estado.credito,.estado.borrador,.estado.sinfacturar{background:var(--ambar-suave);color:var(--ambar)}
+  .estado.cancelada{background:var(--rojo-suave);color:var(--rojo)}
+  .vacio{background:#fff;border:1px dashed #cbd5e1;border-radius:var(--radio);padding:34px 20px;text-align:center;color:var(--suave)}
+  .vacio .grande{font-size:42px;margin-bottom:8px}
+  .vacio b{color:var(--texto);font-size:19px;display:block;margin-bottom:5px}
+  .panel{background:#fff;border:1px solid var(--borde);border-radius:24px;box-shadow:var(--sombra);padding:20px}
+  .panel h3{margin:0 0 6px;font-size:21px}
+  .panel p{color:var(--suave);margin:0 0 14px}
+  label.campo{display:block;font-weight:800;margin:14px 0 7px}
+  input.campo,textarea.campo{width:100%;border:1px solid var(--borde);border-radius:14px;padding:14px;font-size:16px;outline:none;background:#fff}
+  input.campo:focus,textarea.campo:focus{border-color:var(--azul);box-shadow:0 0 0 4px rgba(23,100,165,.12)}
+  .dos{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .acciones{display:flex;gap:12px;margin-top:18px;flex-wrap:wrap}
+  .acciones .btn{flex:1;padding:16px;font-size:16px;border-radius:16px;min-width:150px}
+  .totales{background:var(--fondo);border-radius:18px;padding:18px;margin-top:16px}
+  .totales .r{display:flex;justify-content:space-between;gap:14px;padding:6px 0;color:var(--suave);font-weight:700}
+  .totales .total{border-top:1px solid var(--borde);margin-top:8px;padding-top:14px;color:var(--texto);font-size:25px;font-weight:900}
+  .aviso{background:var(--ambar-suave);color:#7a5510;border-radius:16px;padding:14px 16px;font-weight:700;margin:14px 0}
+  .ok{background:var(--verde-suave);color:#146c46;border-radius:16px;padding:14px 16px;font-weight:800;margin:14px 0}
+  /* POS */
+  .pos{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;align-items:start}
+  .productos{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px}
+  .producto{background:#fff;border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);padding:16px;text-align:left;width:100%}
+  .producto.en-carrito{border:2px solid var(--verde)}
+  .producto .precio{font-size:22px;font-weight:900;letter-spacing:-.02em}
+  .producto .nombre{font-weight:800;margin:5px 0 3px}
+  .producto .meta{color:var(--suave);font-size:13px;font-weight:700}
+  .cantidad{display:flex;align-items:center;gap:10px;margin-top:12px}
+  .cantidad button{width:44px;height:44px;border-radius:14px;background:#eaf3fa;color:var(--azul);font-size:23px;font-weight:900}
+  .cantidad .valor{font-size:21px;font-weight:900;min-width:34px;text-align:center}
+  .carrito{position:sticky;top:14px}
+  .linea{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--borde)}
+  .linea .info{flex:1;min-width:0}
+  .linea .info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .linea .info span{color:var(--suave);font-size:13px;font-weight:700}
+  .linea .suma{font-weight:900;white-space:nowrap}
+  .mini-cantidad{display:flex;align-items:center;gap:6px}
+  .mini-cantidad button{width:34px;height:34px;border-radius:10px;background:#eaf3fa;color:var(--azul);font-weight:900;font-size:17px}
+  .mini-cantidad b{min-width:22px;text-align:center}
+  .cliente-elegido{display:flex;align-items:center;gap:12px;background:#eef6fc;border:1.5px solid var(--azul);border-radius:16px;padding:13px 15px;font-weight:800;width:100%;text-align:left}
+  /* Modal propio: sin alert/confirm nativos */
+  .fondo-modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;place-items:end center;z-index:50}
+  .fondo-modal.abierto{display:grid}
+  .modal{background:#fff;width:min(680px,100%);max-height:94vh;overflow:auto;border-radius:26px 26px 0 0;padding:24px}
+  @media(min-width:700px){.fondo-modal{place-items:center;padding:20px}.modal{border-radius:26px}}
+  .modal h3{margin:0 0 6px;font-size:23px}
+  .modal .desc{color:var(--suave);margin-bottom:8px}
+  .qr{width:210px;height:210px;margin:14px auto;display:block;background:#fff}
+  .centrado{text-align:center}
+  /* Factura DEMO */
+  .factura-doc{position:relative;border:1px solid var(--borde);border-radius:18px;padding:22px;background:#fff;overflow:hidden}
+  .factura-doc .sello-demo{position:absolute;inset:0;display:grid;place-items:center;font-size:74px;font-weight:900;color:rgba(23,100,165,.13);transform:rotate(-18deg);pointer-events:none;letter-spacing:.08em}
+  .factura-doc h4{margin:0;font-size:24px;letter-spacing:.04em}
+  .factura-doc .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+  .factura-doc .cols b{display:block;margin-bottom:5px}
+  .factura-doc .cols span{display:block;color:var(--suave);font-size:14px;overflow-wrap:anywhere}
+  .tabla{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
+  .tabla th,.tabla td{border-bottom:1px solid var(--borde);padding:9px 6px;text-align:left;vertical-align:top}
+  .tabla th{color:var(--suave);font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+  .tabla .num{text-align:right;white-space:nowrap}
+  .sello{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11px;color:var(--suave);overflow-wrap:anywhere;margin:8px 0}
+  .nav-movil{display:none}
+  @media(max-width:860px){
+    .pos{grid-template-columns:1fr}
+    .carrito{position:static}
+  }
+  @media(max-width:760px){
+    .app{padding:14px 13px 108px}
+    h1{font-size:24px}.badge{margin-left:0}
+    .hero{grid-template-columns:1fr;padding:20px}.monto{font-size:43px}
+    .grid{grid-template-columns:1fr 1fr}
+    .tabs{display:none}
+    .dos{grid-template-columns:1fr}
+    .factura-doc .cols{grid-template-columns:1fr}
+    .nav-movil{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:10px;right:10px;bottom:10px;background:#fff;border:1px solid var(--borde);border-radius:22px;box-shadow:0 14px 40px rgba(15,23,42,.16);padding:8px;z-index:40}
+    .nav-movil button{background:transparent;border-radius:16px;padding:9px 2px;font-weight:800;color:var(--suave);font-size:12px}
+    .nav-movil button.activa{background:var(--azul);color:#fff}
+    .nav-movil .ic{display:block;font-size:20px;margin-bottom:2px}
+  }
+  @media print{
+    body{background:#fff}
+    .app,.nav-movil,.no-imprimir{display:none!important}
+    .fondo-modal{position:static;display:block;background:#fff}
+    .modal{max-height:none;overflow:visible;width:100%;padding:0}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">🧾</div>
+    <div>
+      <h1>Ventas y facturación de Esteban</h1>
+      <div class="sub">Vende, cobra y factura desde la venta</div>
+    </div>
+    <div class="badge">DEMO · AÚN NO TIMBRA ANTE EL SAT</div>
+  </header>
+
+  <section class="hero">
+    <div>
+      <div class="etiqueta">Vendido este mes</div>
+      <div class="monto" id="vendidoMes">$0.00</div>
+      <div class="nota" id="resumenMes">Sin ventas todavía</div>
+    </div>
+    <button class="btn-grande" onclick="ir('vender')">＋ Nueva venta</button>
+  </section>
+
+  <div class="grid">
+    <button class="card" onclick="ir('ventas')"><div class="icono">🛒</div><div class="num" id="numVentas">0</div><div class="lab">Ventas</div></button>
+    <button class="card" onclick="ir('facturas')"><div class="icono">📄</div><div class="num" id="numFacturas">0</div><div class="lab">Facturas DEMO</div></button>
+    <button class="card" onclick="ir('cobrar')"><div class="icono">💳</div><div class="num" id="numCobrar">$0</div><div class="lab">Por cobrar</div></button>
+    <button class="card" onclick="ir('catalogos')"><div class="icono">📦</div><div class="num" id="numCatalogo">0</div><div class="lab">Productos y servicios</div></button>
+  </div>
+
+  <nav class="tabs" id="tabs"></nav>
+
+  <section class="seccion" id="sec-inicio">
+    <div class="fila-titulo"><h2>Últimas ventas</h2>
+      <button class="btn sec derecha" onclick="cargarEjemplo()">Cargar ejemplo</button>
+      <button class="btn sec" onclick="ir('ventas')">Ver todas</button></div>
+    <div class="lista" id="ultimasVentas"></div>
+  </section>
+
+  <section class="seccion" id="sec-vender">
+    <div class="fila-titulo"><h2>Nueva venta</h2><span class="detalle">Precios con IVA incluido</span></div>
+    <div class="pos">
+      <div>
+        <input class="buscar" id="buscarProducto" placeholder="🔎 Buscar por nombre, código de barras o código interno" oninput="pos.busqueda=this.value;pintarProductos()">
+        <div class="chips" id="chipsCategorias"></div>
+        <div class="productos" id="listaProductos"></div>
+      </div>
+      <aside class="panel carrito" id="panelCarrito"></aside>
+    </div>
+  </section>
+
+  <section class="seccion" id="sec-ventas">
+    <div class="fila-titulo"><h2>Ventas realizadas</h2><button class="btn derecha" onclick="ir('vender')">＋ Nueva venta</button></div>
+    <input class="buscar" id="buscarVenta" placeholder="🔎 Buscar folio o cliente" oninput="pintarVentas()">
+    <div class="chips" id="filtrosVenta"></div>
+    <div class="lista" id="listaVentas"></div>
+  </section>
+
+  <section class="seccion" id="sec-facturas">
+    <div class="fila-titulo"><h2>Facturas</h2><span class="detalle">Se generan desde una venta</span></div>
+    <input class="buscar" id="buscarFactura" placeholder="🔎 Buscar folio, cliente o RFC" oninput="pintarFacturas()">
+    <div class="chips" id="filtrosFactura"></div>
+    <div class="lista" id="listaFacturas"></div>
+  </section>
+
+  <section class="seccion" id="sec-cobrar">
+    <div class="fila-titulo"><h2>Cuentas por cobrar</h2></div>
+    <div class="lista" id="listaCobrar"></div>
+  </section>
+
+  <section class="seccion" id="sec-catalogos">
+    <div class="fila-titulo"><h2>Catálogos</h2>
+      <button class="btn sec derecha" onclick="cargarEjemplo()">Cargar ejemplo</button></div>
+    <div class="chips" id="chipsCatalogo"></div>
+    <div id="contenidoCatalogo"></div>
+  </section>
+</div>
+
+<nav class="nav-movil" id="navMovil"></nav>
+<div class="fondo-modal" id="fondoModal"><div class="modal" id="modal"></div></div>
+
+<script>
+"use strict";
+/* ===== Estado y utilidades ===== */
+const CLAVE="facturacion-esteban-v2";
+const r2=n=>Math.round((Number(n||0)+Number.EPSILON)*100)/100;
+const dinero=n=>"$"+Number(n||0).toLocaleString("es-MX",{minimumFractionDigits:2,maximumFractionDigits:2});
+const hoy=()=>new Date().toISOString().slice(0,10);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const escXml=s=>String(s??"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&apos;"}[c]));
+
+let datos=cargar();
+let vista="inicio", filtroVenta="todas", filtroFactura="todas", catalogo="productos";
+let pos=nuevoPos();
+let pago=null; // estado del cuadro de pago mientras se verifica la venta
+
+function cargar(){
+  try{const d=JSON.parse(localStorage.getItem(CLAVE));if(d&&Array.isArray(d.ventas))return d;}catch(e){}
+  return {clientes:[],productos:[],cuentas:[],ventas:[],facturas:[],abonos:[],folioVenta:1,folioFactura:1};
+}
+function guardar(){localStorage.setItem(CLAVE,JSON.stringify(datos));}
+function nuevoPos(){return {clienteId:null,items:{},categoria:"Todas",busqueda:"",vendedor:""};}
+const clienteDe=id=>datos.clientes.find(c=>c.id===id);
+const productoDe=id=>datos.productos.find(p=>p.id===id);
+const cuentaDe=id=>datos.cuentas.find(c=>c.id===id);
+const ventaDe=id=>datos.ventas.find(v=>v.id===id);
+const facturaDe=id=>datos.facturas.find(f=>f.id===id);
+
+/* Precios con IVA incluido: se desglosa al revés.
+   Ejemplo AIZU: total 100.00 → subtotal 86.21, IVA 13.79. */
+function desglose(items,ajustes){
+  ajustes=ajustes||{};
+  const descuentos=r2(ajustes.descuentos), isr=r2(ajustes.isr),
+        ieps=r2(ajustes.ieps), intereses=r2(ajustes.intereses);
+  let bruto=0, subtotalBruto=0;
+  items.forEach(it=>{
+    const importe=r2(it.cantidad*it.precio);
+    bruto=r2(bruto+importe);
+    subtotalBruto+=importe/(1+(Number(it.iva)||0)/100);
+  });
+  const base=r2(Math.max(0,bruto-descuentos)); // importe con IVA tras descuento
+  const factor=bruto>0?base/bruto:0;
+  const subtotal=r2(subtotalBruto*factor);
+  const iva=r2(base-subtotal);
+  const total=r2(base-isr+ieps+intereses);
+  return {bruto,subtotal,descuentos,isr,ieps,iva,intereses,total};
+}
+function itemsCarrito(){
+  return Object.entries(pos.items).filter(([,cant])=>cant>0).map(([id,cantidad])=>{
+    const p=productoDe(id);
+    return {productoId:id,nombre:p.nombre,tipo:p.tipo,cantidad,precio:p.precio,
+            iva:p.iva,clave:p.clave,unidad:p.unidad,importe:r2(cantidad*p.precio)};
+  });
+}
+
+/* Número a letra básico en MXN */
+function numeroALetra(n){
+  const entero=Math.floor(Math.abs(Number(n)||0));
+  const centavos=Math.round((Math.abs(Number(n)||0)-entero)*100);
+  const u=["","UN","DOS","TRES","CUATRO","CINCO","SEIS","SIETE","OCHO","NUEVE","DIEZ",
+           "ONCE","DOCE","TRECE","CATORCE","QUINCE","DIECISÉIS","DIECISIETE","DIECIOCHO","DIECINUEVE","VEINTE"];
+  const d=["","","VEINTI","TREINTA","CUARENTA","CINCUENTA","SESENTA","SETENTA","OCHENTA","NOVENTA"];
+  const c=["","CIENTO","DOSCIENTOS","TRESCIENTOS","CUATROCIENTOS","QUINIENTOS","SEISCIENTOS","SETECIENTOS","OCHOCIENTOS","NOVECIENTOS"];
+  function menorMil(x){
+    if(x===0)return "";
+    if(x===100)return "CIEN";
+    let s=c[Math.floor(x/100)];
+    const resto=x%100;
+    if(resto){
+      if(s)s+=" ";
+      if(resto<=20)s+=u[resto];
+      else if(resto<30){
+        const veinti={21:"VEINTIÚN",22:"VEINTIDÓS",23:"VEINTITRÉS",24:"VEINTICUATRO",
+                      25:"VEINTICINCO",26:"VEINTISÉIS",27:"VEINTISIETE",28:"VEINTIOCHO",29:"VEINTINUEVE"};
+        s+=veinti[resto];
+      }
+      else{s+=d[Math.floor(resto/10)];if(resto%10)s+=" Y "+u[resto%10];}
+    }
+    return s;
+  }
+  function grupo(x,uno,varios){
+    if(x===0)return "";
+    if(x===1)return uno;
+    return menorMil(x)+" "+varios;
+  }
+  let texto="";
+  const millones=Math.floor(entero/1000000);
+  const miles=Math.floor((entero%1000000)/1000);
+  const resto=entero%1000;
+  if(millones)texto+=grupo(millones,"UN MILLÓN","MILLONES")+" ";
+  if(miles)texto+=grupo(miles,"MIL","MIL")+" ";
+  if(resto)texto+=menorMil(resto);
+  if(!texto.trim())texto="CERO";
+  texto=texto.trim().replace(/\s+/g," ");
+  return "("+texto+" PESOS "+String(centavos).padStart(2,"0")+"/100 M.N.)";
+}
+
+/* QR DEMO dibujado en SVG, sin librerías. No es un QR fiscal. */
+function qrDemo(texto){
+  let semilla=2166136261;
+  for(const ch of String(texto)){semilla^=ch.codePointAt(0);semilla=Math.imul(semilla,16777619);}
+  const rnd=()=>{semilla^=semilla<<13;semilla^=semilla>>>17;semilla^=semilla<<5;return ((semilla>>>0)%1000)/1000;};
+  const N=25, celda=8, margen=2, lado=(N+margen*2)*celda;
+  let rects="";
+  const finder=(x,y)=>{
+    rects+=`<rect x="${(x+margen)*celda}" y="${(y+margen)*celda}" width="${7*celda}" height="${7*celda}" fill="#17212b"/>`;
+    rects+=`<rect x="${(x+margen+1)*celda}" y="${(y+margen+1)*celda}" width="${5*celda}" height="${5*celda}" fill="#fff"/>`;
+    rects+=`<rect x="${(x+margen+2)*celda}" y="${(y+margen+2)*celda}" width="${3*celda}" height="${3*celda}" fill="#17212b"/>`;
+  };
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const enFinder=(x<8&&y<8)||(x>=N-8&&y<8)||(x<8&&y>=N-8);
+    if(!enFinder&&rnd()>0.52)
+      rects+=`<rect x="${(x+margen)*celda}" y="${(y+margen)*celda}" width="${celda}" height="${celda}" fill="#17212b"/>`;
+  }
+  finder(0,0);finder(N-7,0);finder(0,N-7);
+  return `<svg class="qr" viewBox="0 0 ${lado} ${lado}" role="img" aria-label="QR de demostración">${rects}</svg>`;
+}
+
+/* ===== Navegación ===== */
+const VISTAS=[
+  ["inicio","🏠","Inicio"],["vender","🛒","Vender"],["ventas","🧾","Ventas"],
+  ["facturas","📄","Facturas"],["cobrar","💳","Por cobrar"],["catalogos","📦","Catálogos"]
+];
+function pintarNav(){
+  document.getElementById("tabs").innerHTML=VISTAS.map(([id,ic,tx])=>
+    `<button class="tab ${vista===id?"activa":""}" onclick="ir('${id}')">${ic} ${tx}</button>`).join("");
+  const movil=VISTAS.filter(([id])=>id!=="cobrar");
+  document.getElementById("navMovil").innerHTML=movil.map(([id,ic,tx])=>
+    `<button class="${vista===id?"activa":""}" onclick="ir('${id}')"><span class="ic">${ic}</span>${tx}</button>`).join("");
+}
+function ir(id){
+  vista=id;
+  document.querySelectorAll(".seccion").forEach(s=>s.classList.remove("activa"));
+  document.getElementById("sec-"+id).classList.add("activa");
+  pintarNav();pintarTodo();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function pintarTodo(){
+  pintarResumen();pintarProductos();pintarCarrito();
+  pintarVentas();pintarFacturas();pintarCobrar();pintarCatalogo();
+}
+function pintarResumen(){
+  const mes=hoy().slice(0,7);
+  const delMes=datos.ventas.filter(v=>v.estado!=="cancelada"&&v.fecha.startsWith(mes));
+  document.getElementById("vendidoMes").textContent=dinero(delMes.reduce((a,v)=>a+v.total,0));
+  document.getElementById("resumenMes").textContent=delMes.length?
+    delMes.length+" venta(s) en "+mes:"Sin ventas todavía";
+  document.getElementById("numVentas").textContent=datos.ventas.filter(v=>v.estado!=="cancelada").length;
+  document.getElementById("numFacturas").textContent=datos.facturas.filter(f=>f.estado!=="cancelada").length;
+  document.getElementById("numCobrar").textContent=dinero(
+    datos.ventas.filter(v=>v.estado==="credito").reduce((a,v)=>a+v.saldo,0));
+  document.getElementById("numCatalogo").textContent=datos.productos.length;
+  const ultimas=[...datos.ventas].sort((a,b)=>b.creada-a.creada).slice(0,5);
+  document.getElementById("ultimasVentas").innerHTML=ultimas.length?ultimas.map(tarjetaVenta).join(""):
+    `<div class="vacio"><div class="grande">🛒</div><b>Aún no hay ventas</b>
+     Carga el ejemplo o da de alta productos en Catálogos y toca “Nueva venta”.</div>`;
+}
+function badgesVenta(v){
+  let b="";
+  if(v.estado==="cancelada")b+=`<span class="estado cancelada">CANCELADA</span>`;
+  else if(v.estado==="credito")b+=`<span class="estado credito">A CRÉDITO · SALDO ${dinero(v.saldo)}</span>`;
+  else b+=`<span class="estado pagada">PAGADA</span>`;
+  if(v.estado!=="cancelada")
+    b+=v.facturada?`<span class="estado facturada">FACTURADA</span>`
+                  :`<span class="estado sinfacturar">SIN FACTURAR</span>`;
+  return b;
+}
+function tarjetaVenta(v){
+  const items=v.items.map(i=>i.nombre+" ×"+i.cantidad).join(", ");
+  return `<button class="item" onclick="verVenta('${v.id}')">
+    <div class="avatar">🧾</div>
+    <div><div class="principal">${esc(v.folio)} · ${esc(v.clienteNombre||"Sin cliente")}</div>
+    <div class="detalle">${esc(v.fecha)} · ${esc(items)}</div>${badgesVenta(v)}</div>
+    <div class="importe">${dinero(v.total)}</div></button>`;
+}
+
+/* ===== Ventas POS ===== */
+function categorias(){
+  return ["Todas",...new Set(datos.productos.map(p=>p.categoria).filter(Boolean))];
+}
+function pintarProductos(){
+  document.getElementById("chipsCategorias").innerHTML=categorias().map(cat=>
+    `<button class="chip ${pos.categoria===cat?"sel":""}" onclick="pos.categoria='${esc(cat).replace(/'/g,"\\'")}';pintarProductos()">${esc(cat)}</button>`).join("");
+  const q=(pos.busqueda||"").toLowerCase();
+  const lista=datos.productos.filter(p=>
+    (pos.categoria==="Todas"||p.categoria===pos.categoria)&&
+    (!q||(p.nombre+" "+p.codigoBarras+" "+p.codigoInterno).toLowerCase().includes(q)));
+  document.getElementById("listaProductos").innerHTML=lista.length?lista.map(p=>{
+    const cant=pos.items[p.id]||0;
+    return `<div class="producto ${cant?"en-carrito":""}">
+      <div class="precio">${dinero(p.precio)}</div>
+      <div class="nombre">${esc(p.nombre)}</div>
+      <div class="meta">${p.tipo==="producto"?"📦 Producto":"🛎️ Servicio"}${p.categoria?" · "+esc(p.categoria):""}
+        ${p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined?" · Stock: "+p.stock:""}</div>
+      <div class="cantidad">
+        <button aria-label="Quitar uno" onclick="cambiarCantidad('${p.id}',-1)">−</button>
+        <div class="valor">${cant}</div>
+        <button aria-label="Agregar uno" onclick="cambiarCantidad('${p.id}',1)">＋</button>
+      </div></div>`;
+  }).join(""):
+  `<div class="vacio" style="grid-column:1/-1"><div class="grande">📦</div>
+   <b>Sin productos aquí</b>Da de alta productos y servicios en Catálogos, o carga el ejemplo.</div>`;
+}
+function cambiarCantidad(id,delta){
+  const p=productoDe(id);
+  let cant=Math.max(0,(pos.items[id]||0)+delta);
+  if(p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)cant=Math.min(cant,Math.max(0,p.stock));
+  if(cant===0)delete pos.items[id];else pos.items[id]=cant;
+  pintarProductos();pintarCarrito();
+}
+function pintarCarrito(){
+  const items=itemsCarrito();
+  const t=desglose(items);
+  const cliente=clienteDe(pos.clienteId);
+  document.getElementById("panelCarrito").innerHTML=`
+    <h3>Detalle de la venta</h3>
+    <p>Asigna el cliente y revisa el carrito.</p>
+    <button class="cliente-elegido" onclick="elegirClienteVenta()">
+      <span>👤</span><span>${cliente?esc(cliente.nombre):"Asignar cliente"}</span>
+      <span class="derecha">›</span></button>
+    ${items.length?items.map(it=>`
+      <div class="linea">
+        <div class="info"><b>${esc(it.nombre)}</b><span>${dinero(it.precio)} c/u · IVA incluido</span></div>
+        <div class="mini-cantidad">
+          <button onclick="cambiarCantidad('${it.productoId}',-1)">−</button><b>${it.cantidad}</b>
+          <button onclick="cambiarCantidad('${it.productoId}',1)">＋</button>
+        </div>
+        <div class="suma">${dinero(it.importe)}</div>
+      </div>`).join("")+
+      `<div class="totales">
+         <div class="r"><span>Subtotal (sin IVA)</span><span>${dinero(t.subtotal)}</span></div>
+         <div class="r"><span>IVA incluido</span><span>${dinero(t.iva)}</span></div>
+         <div class="r total"><span>Total</span><span>${dinero(t.total)}</span></div>
+       </div>
+       <div class="acciones">
+         <button class="btn sec" onclick="pos=nuevoPos();pintarProductos();pintarCarrito()">Vaciar</button>
+         <button class="btn verde" onclick="abrirPago()">Siguiente: cobrar →</button>
+       </div>`
+    :`<div class="vacio" style="margin-top:16px"><div class="grande">🛒</div>
+       <b>Carrito vacío</b>Toca ＋ en un producto o servicio para agregarlo.</div>`}`;
+}
+function elegirClienteVenta(){
+  abrirModal(`<h3>Asignar cliente</h3><div class="desc">El cliente ya debe estar en el catálogo.</div>
+    <div class="lista">
+      <button class="item" onclick="pos.clienteId=null;cerrarModal();pintarCarrito()">
+        <div class="avatar">👤</div><div><div class="principal">Sin cliente asignado</div>
+        <div class="detalle">Venta de mostrador</div></div></button>
+      ${datos.clientes.map(c=>`<button class="item" onclick="pos.clienteId='${c.id}';cerrarModal();pintarCarrito()">
+        <div class="avatar">${esc(c.nombre.trim().charAt(0).toUpperCase()||"?")}</div>
+        <div><div class="principal">${esc(c.nombre)}</div><div class="detalle">${esc(c.rfc||"Sin RFC")}</div></div>
+        <div class="importe">${pos.clienteId===c.id?"✓":"›"}</div></button>`).join("")}
+    </div>
+    <div class="acciones"><button class="btn sec" onclick="abrirCliente(null,'venta')">＋ Cliente nuevo</button>
+    <button class="btn" onclick="cerrarModal()">Cerrar</button></div>`);
+}
+
+/* ===== Verificar venta y forma de pago ===== */
+const FORMAS_PAGO=[
+  ["Efectivo","01"],["Transferencia","03"],["Tarjeta de crédito","04"],
+  ["Tarjeta de débito","28"],["Por definir","99"]
+];
+function abrirPago(){
+  const items=itemsCarrito();
+  if(!items.length)return;
+  pago={tipo:"contado",formaPago:"Efectivo",cuentaId:datos.cuentas[0]?.id||null,
+        descuentos:0,isr:0,ieps:0,intereses:0,comision:0,recibido:"",vendedor:pos.vendedor||""};
+  pintarPago();
+}
+function pintarPago(){
+  const items=itemsCarrito();
+  const t=desglose(items,pago);
+  const cliente=clienteDe(pos.clienteId);
+  const cambio=pago.formaPago==="Efectivo"&&pago.recibido!==""?
+    r2(Number(pago.recibido)-t.total):null;
+  abrirModal(`<h3>Verificar venta y pago</h3>
+    <div class="desc">${cliente?esc(cliente.nombre):"Sin cliente asignado"} · precios con IVA incluido, ya desglosado abajo.</div>
+    ${items.map(it=>`<div class="linea"><div class="info"><b>${esc(it.nombre)}</b>
+      <span>${dinero(it.precio)} × ${it.cantidad}</span></div>
+      <div class="suma">${dinero(it.importe)}</div></div>`).join("")}
+    <label class="campo">Tipo de venta</label>
+    <div class="chips">
+      <button class="chip ${pago.tipo==="contado"?"sel":""}" onclick="pago.tipo='contado';pintarPago()">💵 De contado</button>
+      <button class="chip ${pago.tipo==="credito"?"sel":""}" onclick="pago.tipo='credito';pintarPago()">💳 A crédito</button>
+    </div>
+    ${pago.tipo==="credito"&&!cliente?`<div class="aviso">Para vender a crédito asigna un cliente: el saldo quedará en Cuentas por cobrar.</div>`:""}
+    <label class="campo">Forma de pago</label>
+    <div class="chips">${FORMAS_PAGO.map(([nombre])=>
+      `<button class="chip ${pago.formaPago===nombre?"sel":""}" onclick="pago.formaPago='${nombre}';pintarPago()">${nombre}</button>`).join("")}</div>
+    <label class="campo">Cuenta receptora</label>
+    <div class="chips">${datos.cuentas.length?datos.cuentas.map(c=>
+      `<button class="chip ${pago.cuentaId===c.id?"sel":""}" onclick="pago.cuentaId='${c.id}';pintarPago()">${esc(c.nombre)}</button>`).join("")
+      :`<span class="detalle">Sin cuentas en catálogo. </span><button class="chip" onclick="abrirCuenta(null,'pago')">＋ Agregar cuenta</button>`}</div>
+    <div class="dos">
+      <div><label class="campo">Vendedor (opcional)</label>
+        <input class="campo" value="${esc(pago.vendedor)}" oninput="pago.vendedor=this.value"></div>
+      <div><label class="campo">Comisión de venta</label>
+        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.comision||""}" placeholder="0.00"
+          oninput="pago.comision=Number(this.value||0)"></div>
+    </div>
+    <div class="dos">
+      <div><label class="campo">Descuentos</label>
+        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.descuentos||""}" placeholder="0.00"
+          oninput="pago.descuentos=Number(this.value||0);actualizarTotalesPago()"></div>
+      <div><label class="campo">Intereses</label>
+        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.intereses||""}" placeholder="0.00"
+          oninput="pago.intereses=Number(this.value||0);actualizarTotalesPago()"></div>
+      <div><label class="campo">ISR retenido</label>
+        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.isr||""}" placeholder="0.00"
+          oninput="pago.isr=Number(this.value||0);actualizarTotalesPago()"></div>
+      <div><label class="campo">IEPS</label>
+        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.ieps||""}" placeholder="0.00"
+          oninput="pago.ieps=Number(this.value||0);actualizarTotalesPago()"></div>
+    </div>
+    ${pago.formaPago==="Efectivo"&&pago.tipo==="contado"?`
+      <label class="campo">Calcular cambio de</label>
+      <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.recibido}" placeholder="¿Con cuánto paga?"
+        oninput="pago.recibido=this.value;actualizarTotalesPago()">`:""}
+    <div class="totales" id="totalesPago">${htmlTotalesVenta(t,cambio)}</div>
+    <div id="errorPago"></div>
+    <div class="acciones">
+      <button class="btn sec" onclick="cerrarModal()">← Volver</button>
+      <button class="btn verde" onclick="realizarVenta()">✅ Realizar venta</button>
+    </div>`);
+}
+function htmlTotalesVenta(t,cambio){
+  return `<div class="r"><span>Subtotal</span><span>${dinero(t.subtotal)}</span></div>
+    <div class="r"><span>Descuentos</span><span>${dinero(t.descuentos)}</span></div>
+    <div class="r"><span>ISR retenido</span><span>${dinero(t.isr)}</span></div>
+    <div class="r"><span>IEPS</span><span>${dinero(t.ieps)}</span></div>
+    <div class="r"><span>IVA incluido</span><span>${dinero(t.iva)}</span></div>
+    <div class="r"><span>Intereses</span><span>${dinero(t.intereses)}</span></div>
+    <div class="r total"><span>Total</span><span>${dinero(t.total)}</span></div>
+    ${cambio!==null?`<div class="r"><span>Cambio</span><span>${dinero(Math.max(0,cambio))}</span></div>`:""}`;
+}
+function actualizarTotalesPago(){
+  const t=desglose(itemsCarrito(),pago);
+  const cambio=pago.formaPago==="Efectivo"&&pago.recibido!==""?r2(Number(pago.recibido)-t.total):null;
+  const el=document.getElementById("totalesPago");
+  if(el)el.innerHTML=htmlTotalesVenta(t,cambio);
+}
+function realizarVenta(){
+  const items=itemsCarrito();
+  const t=desglose(items,pago);
+  const cliente=clienteDe(pos.clienteId);
+  if(pago.tipo==="credito"&&!cliente){
+    document.getElementById("errorPago").innerHTML=
+      `<div class="aviso">Asigna un cliente para vender a crédito, o cambia a De contado.</div>`;
+    return;
+  }
+  if(t.total<=0){
+    document.getElementById("errorPago").innerHTML=
+      `<div class="aviso">El total quedó en cero. Revisa precios y descuentos.</div>`;
+    return;
+  }
+  const cuenta=cuentaDe(pago.cuentaId);
+  const venta={
+    id:uid(),folio:"V-"+String(datos.folioVenta++).padStart(4,"0"),
+    fecha:hoy(),creada:Date.now(),
+    clienteId:pos.clienteId,clienteNombre:cliente?cliente.nombre:"",
+    vendedor:pago.vendedor.trim(),
+    tipo:pago.tipo,estado:pago.tipo==="credito"?"credito":"pagada",
+    formaPago:pago.formaPago,cuentaId:pago.cuentaId,cuentaNombre:cuenta?cuenta.nombre:"",
+    items,subtotal:t.subtotal,descuentos:t.descuentos,isr:t.isr,ieps:t.ieps,
+    iva:t.iva,intereses:t.intereses,total:t.total,
+    saldo:pago.tipo==="credito"?t.total:0,comision:r2(pago.comision),
+    eticket:uid().toUpperCase(),facturada:false,facturaId:null
+  };
+  items.forEach(it=>{
+    const p=productoDe(it.productoId);
+    if(p&&p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)
+      p.stock=Math.max(0,p.stock-it.cantidad);
+  });
+  datos.ventas.push(venta);
+  guardar();
+  pos=nuevoPos();pago=null;
+  pintarTodo();
+  abrirEticket(venta.id);
+}
+function abrirEticket(ventaId){
+  const v=ventaDe(ventaId);
+  abrirModal(`<div class="centrado">
+    <h3>E-Ticket</h3>
+    <div class="desc">Ofrece un servicio más eficiente a tu cliente.<br>
+    Que escanee el QR para obtener su comprobante.</div>
+    ${qrDemo("ETICKET-DEMO-"+v.eticket+"-"+v.folio+"-"+v.total)}
+    <div class="principal">${esc(v.folio)} · ${dinero(v.total)}</div>
+    <div class="detalle">${esc(v.clienteNombre||"Sin cliente")} · ${esc(v.fecha)} · QR de demostración</div>
+    </div>
+    <div class="acciones no-imprimir">
+      <button class="btn verde" onclick="abrirFacturar('${v.id}')">📄 Facturar</button>
+      <button class="btn sec" onclick="cerrarModal();ir('ventas')">Cerrar</button>
+    </div>`);
+}
+
+/* ===== Ventas realizadas ===== */
+function pintarVentas(){
+  const filtros=[["todas","Todas"],["pagada","✅ Pagadas"],["credito","💳 A crédito"],
+                 ["facturada","📄 Facturadas"],["sinfacturar","✏️ Sin facturar"],["cancelada","🚫 Canceladas"]];
+  document.getElementById("filtrosVenta").innerHTML=filtros.map(([id,tx])=>
+    `<button class="chip ${filtroVenta===id?"sel":""}" onclick="filtroVenta='${id}';pintarVentas()">${tx}</button>`).join("");
+  const q=(document.getElementById("buscarVenta").value||"").toLowerCase();
+  const lista=datos.ventas.filter(v=>{
+      if(filtroVenta==="todas")return true;
+      if(filtroVenta==="facturada")return v.facturada&&v.estado!=="cancelada";
+      if(filtroVenta==="sinfacturar")return !v.facturada&&v.estado!=="cancelada";
+      return v.estado===filtroVenta;
+    })
+    .filter(v=>!q||(v.folio+" "+v.clienteNombre).toLowerCase().includes(q))
+    .sort((a,b)=>b.creada-a.creada);
+  document.getElementById("listaVentas").innerHTML=lista.length?lista.map(tarjetaVenta).join(""):
+    `<div class="vacio"><div class="grande">🧾</div><b>Sin ventas aquí</b>Prueba otro filtro o haz una venta nueva.</div>`;
+}
+function verVenta(id){
+  const v=ventaDe(id);if(!v)return;
+  abrirModal(`<h3>${esc(v.folio)} · ${dinero(v.total)}</h3>
+    <div class="desc">${esc(v.clienteNombre||"Sin cliente")} · ${esc(v.fecha)}
+      ${v.vendedor?" · Vendedor: "+esc(v.vendedor):""}</div>
+    ${badgesVenta(v)}
+    ${v.items.map(it=>`<div class="linea"><div class="info"><b>${esc(it.nombre)}</b>
+      <span>${dinero(it.precio)} × ${it.cantidad}</span></div>
+      <div class="suma">${dinero(it.importe)}</div></div>`).join("")}
+    <div class="totales">${htmlTotalesVenta(v,null)}
+      <div class="r"><span>Forma de pago</span><span>${esc(v.formaPago)}${v.cuentaNombre?" · "+esc(v.cuentaNombre):""}</span></div>
+      ${v.estado==="credito"?`<div class="r"><span>Saldo por cobrar</span><span>${dinero(v.saldo)}</span></div>`:""}
+    </div>
+    <div class="acciones no-imprimir">
+      ${v.estado!=="cancelada"&&!v.facturada?`<button class="btn verde" onclick="abrirFacturar('${v.id}')">📄 Facturar venta</button>`:""}
+      ${v.facturada&&v.facturaId?`<button class="btn" onclick="verFactura('${v.facturaId}')">Ver factura</button>`:""}
+      ${v.estado==="credito"?`<button class="btn" onclick="abrirAbono('${v.id}')">Registrar abono</button>`:""}
+      <button class="btn sec" onclick="abrirEticket('${v.id}')">E-ticket</button>
+      ${v.estado!=="cancelada"&&!v.facturada?`<button class="btn rojo" onclick="confirmarCancelarVenta('${v.id}')">Cancelar venta</button>`:""}
+      <button class="btn sec" onclick="cerrarModal()">Cerrar</button>
+    </div>`);
+}
+function confirmarCancelarVenta(id){
+  abrirModal(`<h3>¿Cancelar esta venta?</h3>
+    <div class="desc">Queda en el historial como cancelada y el stock regresa. No se borra.</div>
+    <div class="acciones"><button class="btn sec" onclick="verVenta('${id}')">No, volver</button>
+    <button class="btn rojo" onclick="cancelarVenta('${id}')">Sí, cancelar</button></div>`);
+}
+function cancelarVenta(id){
+  const v=ventaDe(id);
+  v.items.forEach(it=>{
+    const p=productoDe(it.productoId);
+    if(p&&p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)p.stock+=it.cantidad;
+  });
+  v.estado="cancelada";v.saldo=0;
+  guardar();cerrarModal();pintarTodo();
+}
+
+/* ===== Cuentas por cobrar ===== */
+function pintarCobrar(){
+  const lista=datos.ventas.filter(v=>v.estado==="credito"&&v.saldo>0)
+    .sort((a,b)=>b.creada-a.creada);
+  document.getElementById("listaCobrar").innerHTML=lista.length?lista.map(v=>`
+    <button class="item" onclick="abrirAbono('${v.id}')">
+      <div class="avatar">💳</div>
+      <div><div class="principal">${esc(v.clienteNombre||"Sin cliente")}</div>
+      <div class="detalle">${esc(v.folio)} · ${esc(v.fecha)} · Total ${dinero(v.total)}</div>
+      <span class="estado credito">SALDO ${dinero(v.saldo)}</span></div>
+      <div class="importe">${dinero(v.saldo)}</div></button>`).join(""):
+    `<div class="vacio"><div class="grande">✅</div><b>Nada por cobrar</b>
+     Las ventas a crédito aparecerán aquí con su saldo.</div>`;
+}
+let abonoEstado=null;
+function abrirAbono(ventaId){
+  const v=ventaDe(ventaId);
+  abonoEstado={ventaId,monto:"",formaPago:"Transferencia",cuentaId:datos.cuentas[0]?.id||null};
+  const abonos=datos.abonos.filter(a=>a.ventaId===ventaId);
+  abrirModal(`<h3>Abono · ${esc(v.folio)}</h3>
+    <div class="desc">${esc(v.clienteNombre)} · Total ${dinero(v.total)} · Saldo ${dinero(v.saldo)}</div>
+    ${abonos.length?abonos.map(a=>`<div class="linea"><div class="info"><b>${dinero(a.monto)}</b>
+      <span>${esc(a.fecha)} · ${esc(a.formaPago)}${a.cuentaNombre?" · "+esc(a.cuentaNombre):""}</span></div></div>`).join(""):""}
+    <label class="campo">Monto del abono</label>
+    <input class="campo" id="montoAbono" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+    <label class="campo">Forma de pago</label>
+    <div class="chips" id="chipsAbono">${FORMAS_PAGO.map(([nombre])=>
+      `<button class="chip ${abonoEstado.formaPago===nombre?"sel":""}" data-forma="${nombre}"
+        onclick="abonoEstado.formaPago='${nombre}';marcarChips('chipsAbono','data-forma','${nombre}')">${nombre}</button>`).join("")}</div>
+    <label class="campo">Cuenta receptora</label>
+    <div class="chips" id="chipsAbonoCuenta">${datos.cuentas.length?datos.cuentas.map(c=>
+      `<button class="chip ${abonoEstado.cuentaId===c.id?"sel":""}" data-cuenta="${c.id}"
+        onclick="abonoEstado.cuentaId='${c.id}';marcarChips('chipsAbonoCuenta','data-cuenta','${c.id}')">${esc(c.nombre)}</button>`).join("")
+      :`<span class="detalle">Sin cuentas en catálogo.</span>`}</div>
+    <div id="errorAbono"></div>
+    <div class="acciones"><button class="btn sec" onclick="cerrarModal()">Cerrar</button>
+    <button class="btn verde" onclick="guardarAbono()">Registrar abono</button></div>`);
+}
+function marcarChips(contenedor,atributo,valor){
+  document.querySelectorAll("#"+contenedor+" .chip").forEach(ch=>
+    ch.classList.toggle("sel",ch.getAttribute(atributo)===valor));
+}
+function guardarAbono(){
+  const v=ventaDe(abonoEstado.ventaId);
+  const monto=r2(document.getElementById("montoAbono").value);
+  if(!(monto>0)||monto>v.saldo){
+    document.getElementById("errorAbono").innerHTML=
+      `<div class="aviso">El abono debe ser mayor a cero y no pasar del saldo ${dinero(v.saldo)}.</div>`;
+    return;
+  }
+  const cuenta=cuentaDe(abonoEstado.cuentaId);
+  datos.abonos.push({id:uid(),ventaId:v.id,monto,formaPago:abonoEstado.formaPago,
+    cuentaNombre:cuenta?cuenta.nombre:"",fecha:hoy()});
+  v.saldo=r2(v.saldo-monto);
+  if(v.saldo<=0){v.saldo=0;v.estado="pagada";}
+  guardar();pintarTodo();
+  abrirModal(`<div class="centrado"><div style="font-size:46px">✅</div>
+    <h3>Abono registrado</h3>
+    <div class="desc">${esc(v.folio)} · ${v.saldo>0?"Saldo restante "+dinero(v.saldo):"Venta liquidada"}</div></div>
+    <div class="acciones"><button class="btn verde" onclick="cerrarModal();ir('cobrar')">Listo</button></div>`);
+}
+
+/* ===== Facturar la venta: rectificar datos fiscales ===== */
+const USOS_CFDI=[["G03","Gastos en general"],["G01","Adquisición de mercancías"],["S01","Sin efectos fiscales"]];
+const REGIMENES=[["601","General de ley"],["612","Actividad empresarial"],["626","RESICO"],["616","Sin obligaciones"]];
+let facturarEstado=null;
+function abrirFacturar(ventaId){
+  const v=ventaDe(ventaId);
+  const c=clienteDe(v.clienteId)||{};
+  facturarEstado={
+    ventaId,publico:false,tipoReceptor:"Nacional",demo:true,
+    razonSocial:c.nombre||v.clienteNombre||"",rfc:c.rfc||"",email:c.correo||"",
+    cp:c.cp||"",uso:c.uso||"G03",regimen:c.regimen||"612",
+    estado:"",municipio:"",localidad:"",colonia:"",calle:"",numExt:"",numInt:"",
+    notas:"",folioSustituido:""
+  };
+  pintarFacturar();
+}
+function campoFacturar(etiqueta,clave,extra){
+  return `<label class="campo">${etiqueta}</label>
+    <input class="campo" value="${esc(facturarEstado[clave])}" ${extra||""}
+      oninput="facturarEstado.${clave}=this.value">`;
+}
+function pintarFacturar(){
+  const v=ventaDe(facturarEstado.ventaId);
+  const f=facturarEstado;
+  abrirModal(`<h3>Facturar venta ${esc(v.folio)}</h3>
+    <div class="desc">Total ${dinero(v.total)} · Rectifica los datos fiscales del cliente antes de facturar.</div>
+    <div class="chips">
+      <button class="chip ${f.demo?"sel":""}" onclick="facturarEstado.demo=!facturarEstado.demo;pintarFacturar()">
+        ${f.demo?"☑":"☐"} Generar factura demo</button>
+    </div>
+    ${f.demo?"":`<div class="aviso">El timbrado real aún no está conectado (falta PAC, datos fiscales del emisor y CSD). Se generará como DEMO de todas formas.</div>`}
+    <label class="campo">A quién se factura</label>
+    <div class="chips">
+      <button class="chip ${!f.publico?"sel":""}" onclick="facturarEstado.publico=false;pintarFacturar()">Cliente</button>
+      <button class="chip ${f.publico?"sel":""}" onclick="facturarEstado.publico=true;pintarFacturar()">Público en general</button>
+    </div>
+    <label class="campo">Tipo de receptor</label>
+    <div class="chips">
+      ${["Nacional","Extranjero"].map(t=>`<button class="chip ${f.tipoReceptor===t?"sel":""}"
+        onclick="facturarEstado.tipoReceptor='${t}';pintarFacturar()">${t}</button>`).join("")}
+    </div>
+    ${f.publico?`<div class="ok">Se facturará a PÚBLICO EN GENERAL (RFC genérico, uso S01).</div>`:`
+    <div class="dos">
+      <div>${campoFacturar("Razón social *","razonSocial")}</div>
+      <div>${campoFacturar("RFC / registro tributario *","rfc",'style="text-transform:uppercase"')}</div>
+      <div>${campoFacturar("Email *","email",'inputmode="email"')}</div>
+      <div>${campoFacturar("Código postal *","cp",'inputmode="numeric" maxlength="5"')}</div>
+    </div>
+    <label class="campo">Uso de CFDI</label>
+    <div class="chips">${USOS_CFDI.map(([clave,nombre])=>
+      `<button class="chip ${f.uso===clave?"sel":""}" onclick="facturarEstado.uso='${clave}';pintarFacturar()">${clave} · ${nombre}</button>`).join("")}</div>
+    <label class="campo">Régimen fiscal</label>
+    <div class="chips">${REGIMENES.map(([clave,nombre])=>
+      `<button class="chip ${f.regimen===clave?"sel":""}" onclick="facturarEstado.regimen='${clave}';pintarFacturar()">${clave} · ${nombre}</button>`).join("")}</div>
+    <label class="campo">Dirección (opcional)</label>
+    <div class="dos">
+      <div>${campoFacturar("Estado","estado")}</div>
+      <div>${campoFacturar("Municipio","municipio")}</div>
+      <div>${campoFacturar("Localidad","localidad")}</div>
+      <div>${campoFacturar("Colonia","colonia")}</div>
+      <div>${campoFacturar("Calle","calle")}</div>
+      <div>${campoFacturar("# Exterior","numExt")}</div>
+      <div>${campoFacturar("# Interior","numInt")}</div>
+    </div>`}
+    ${campoFacturar("Notas (opcional)","notas")}
+    ${campoFacturar("Folio fiscal sustituido (opcional)","folioSustituido")}
+    <div id="errorFacturar"></div>
+    <div class="acciones">
+      <button class="btn sec" onclick="cerrarModal();ir('ventas')">Omitir</button>
+      <button class="btn verde" onclick="generarFactura()">📄 Facturar (DEMO)</button>
+    </div>`);
+}
+function generarFactura(){
+  const v=ventaDe(facturarEstado.ventaId);
+  const f=facturarEstado;
+  let receptor;
+  if(f.publico){
+    receptor={razonSocial:"PÚBLICO EN GENERAL",rfc:"XAXX010101000",email:"",cp:f.cp||"",
+              uso:"S01",regimen:"616",direccion:""};
+  }else{
+    const rfc=f.rfc.trim().toUpperCase();
+    const errores=[];
+    if(!f.razonSocial.trim())errores.push("la razón social");
+    if(rfc.length<12)errores.push("un RFC completo");
+    if(!f.email.includes("@"))errores.push("un email válido");
+    if(f.tipoReceptor==="Nacional"&&f.cp.trim().length!==5)errores.push("el código postal de 5 dígitos");
+    if(errores.length){
+      document.getElementById("errorFacturar").innerHTML=
+        `<div class="aviso">Falta ${errores.join(", ")}. Rectifícalo y factura otra vez.</div>`;
+      return;
+    }
+    const direccion=[f.calle,f.numExt,f.numInt,f.colonia,f.localidad,f.municipio,f.estado]
+      .map(s=>s.trim()).filter(Boolean).join(", ");
+    receptor={razonSocial:f.razonSocial.trim(),rfc,email:f.email.trim(),cp:f.cp.trim(),
+              uso:f.uso,regimen:f.regimen,direccion};
+    // Guarda los datos rectificados de vuelta en el catálogo de clientes.
+    const c=clienteDe(v.clienteId);
+    if(c){c.nombre=receptor.razonSocial;c.rfc=receptor.rfc;c.correo=receptor.email;
+          c.cp=receptor.cp;c.uso=receptor.uso;c.regimen=receptor.regimen;}
+  }
+  const forma=FORMAS_PAGO.find(([nombre])=>nombre===v.formaPago)||["Por definir","99"];
+  const factura={
+    id:uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
+    ventaId:v.id,ventaFolio:v.folio,fecha:hoy(),creada:Date.now(),
+    estado:"timbrada",demo:true,
+    tipoReceptor:f.tipoReceptor,publico:f.publico,receptor,
+    notas:f.notas.trim(),folioSustituido:f.folioSustituido.trim(),
+    items:v.items.map(it=>({...it})),
+    subtotal:v.subtotal,descuento:v.descuentos,ieps:v.ieps,iva:v.iva,total:v.total,
+    formaPago:v.formaPago,formaPagoSat:forma[1],
+    metodoPago:v.tipo==="credito"?"PPD":"PUE",
+    uuid:"DEMO-"+uid().toUpperCase()+"-"+uid().toUpperCase()
+  };
+  datos.facturas.push(factura);
+  v.facturada=true;v.facturaId=factura.id;
+  guardar();facturarEstado=null;pintarTodo();
+  verFactura(factura.id,true);
+}
+function pintarFacturas(){
+  const filtros=[["todas","Todas"],["timbrada","📄 Timbradas DEMO"],["cancelada","🚫 Canceladas"]];
+  document.getElementById("filtrosFactura").innerHTML=filtros.map(([id,tx])=>
+    `<button class="chip ${filtroFactura===id?"sel":""}" onclick="filtroFactura='${id}';pintarFacturas()">${tx}</button>`).join("");
+  const q=(document.getElementById("buscarFactura").value||"").toLowerCase();
+  const lista=datos.facturas
+    .filter(f=>filtroFactura==="todas"||f.estado===filtroFactura)
+    .filter(f=>!q||(f.folio+" "+f.receptor.razonSocial+" "+f.receptor.rfc).toLowerCase().includes(q))
+    .sort((a,b)=>b.creada-a.creada);
+  document.getElementById("listaFacturas").innerHTML=lista.length?lista.map(f=>`
+    <button class="item" onclick="verFactura('${f.id}')">
+      <div class="avatar">📄</div>
+      <div><div class="principal">${esc(f.folio)} · ${esc(f.receptor.razonSocial)}</div>
+      <div class="detalle">${esc(f.fecha)} · Venta ${esc(f.ventaFolio)} · ${esc(f.receptor.rfc)}</div>
+      <span class="estado ${f.estado}">${f.estado==="cancelada"?"CANCELADA":"TIMBRADA DEMO"}</span></div>
+      <div class="importe">${dinero(f.total)}</div></button>`).join(""):
+    `<div class="vacio"><div class="grande">📄</div><b>Sin facturas aquí</b>
+     Las facturas nacen desde una venta: vende y toca Facturar.</div>`;
+}
+function verFactura(id,recien){
+  const f=facturaDe(id);if(!f)return;
+  const r=f.receptor;
+  abrirModal(`
+    ${recien?`<div class="ok no-imprimir">✅ Factura DEMO generada desde la venta ${esc(f.ventaFolio)}. Aún no timbra ante el SAT.</div>`:""}
+    <div class="factura-doc">
+      <div class="sello-demo">DEMO</div>
+      <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap">
+        <div><h4>FACTURA</h4><div class="detalle">Folio: ${esc(f.folio)} · Venta ${esc(f.ventaFolio)}</div></div>
+        <div class="detalle">Fecha de emisión: ${esc(f.fecha)}<br>UUID: ${esc(f.uuid)}</div>
+      </div>
+      <div class="cols">
+        <div><b>Emisor</b>
+          <span>RAZÓN SOCIAL: ESTEBAN · EMISOR DEMO</span>
+          <span>RFC: DEMO010101000</span>
+          <span>RÉGIMEN FISCAL: Por conectar</span>
+          <span>DOMICILIO: Por conectar</span></div>
+        <div><b>Receptor</b>
+          <span>RAZÓN SOCIAL: ${esc(r.razonSocial)}</span>
+          <span>RFC: ${esc(r.rfc)}</span>
+          <span>RÉGIMEN FISCAL: ${esc(r.regimen)}</span>
+          ${r.cp?`<span>CP: ${esc(r.cp)}</span>`:""}
+          ${r.direccion?`<span>DOMICILIO: ${esc(r.direccion)}</span>`:""}
+          <span>USO DE CFDI: ${esc(r.uso)}</span></div>
+      </div>
+      <table class="tabla"><thead><tr>
+        <th>Clave</th><th>Cant</th><th>Unidad</th><th>Descripción</th><th class="num">P/U</th><th class="num">Importe</th>
+      </tr></thead><tbody>
+      ${f.items.map(it=>{
+        const pu=r2(it.precio/(1+(Number(it.iva)||0)/100));
+        return `<tr><td>${esc(it.clave)}</td><td>${it.cantidad}</td><td>${esc(it.unidad)}</td>
+          <td>${esc(it.nombre)}</td><td class="num">${dinero(pu)}</td>
+          <td class="num">${dinero(r2(pu*it.cantidad))}</td></tr>`;
+      }).join("")}
+      </tbody></table>
+      <div class="cols">
+        <div>
+          <span><b>Total con letra:</b> ${esc(numeroALetra(f.total))}</span>
+          <span>Forma de pago: ${esc(f.formaPago.toUpperCase())} (${esc(f.formaPagoSat)})</span>
+          <span>Método de pago: ${esc(f.metodoPago)}</span>
+          <span>Moneda: MXN</span>
+          ${f.notas?`<span>Notas: ${esc(f.notas)}</span>`:""}
+          ${f.folioSustituido?`<span>Folio fiscal sustituido: ${esc(f.folioSustituido)}</span>`:""}
+        </div>
+        <div>
+          <span>Subtotal: <b>${dinero(f.subtotal)}</b></span>
+          <span>Descuento: ${dinero(f.descuento)}</span>
+          <span>IEPS: ${dinero(f.ieps)}</span>
+          <span>IVA: ${dinero(f.iva)}</span>
+          <span style="font-size:19px;color:var(--texto)"><b>Total: ${dinero(f.total)}</b></span>
+        </div>
+      </div>
+      <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
+        <div>${qrDemo("CFDI-DEMO-"+f.uuid+"-"+f.total)}</div>
+        <div style="flex:1;min-width:220px">
+          <div class="sello"><b>Sello digital del CFDI (DEMO):</b><br>${esc(f.uuid)}${esc(f.uuid)}</div>
+          <div class="sello"><b>Sello del SAT (DEMO):</b><br>${esc(f.uuid)}${esc(f.uuid)}</div>
+          <div class="sello"><b>Cadena original (DEMO):</b><br>||1.1|${esc(f.uuid)}|${esc(f.fecha)}|DEMO||</div>
+        </div>
+      </div>
+      <p class="detalle centrado">Representación impresa de un CFDI 4.0 · Documento DEMO, sin validez fiscal</p>
+    </div>
+    <div class="acciones no-imprimir">
+      <button class="btn verde" onclick="descargarXml('${f.id}')">⬇️ Descargar XML (DEMO)</button>
+      <button class="btn sec" onclick="window.print()">🖨️ Imprimir</button>
+      ${f.estado!=="cancelada"?`<button class="btn rojo" onclick="confirmarCancelarFactura('${f.id}')">Cancelar factura</button>`:""}
+      <button class="btn sec" onclick="cerrarModal()">Cerrar</button>
+    </div>`);
+}
+function descargarXml(id){
+  const f=facturaDe(id);const r=f.receptor;
+  const conceptos=f.items.map(it=>{
+    const pu=r2(it.precio/(1+(Number(it.iva)||0)/100));
+    return `    <cfdi:Concepto ClaveProdServ="${escXml(it.clave)}" Cantidad="${it.cantidad}" `+
+      `ClaveUnidad="${escXml(String(it.unidad).split(" ")[0])}" Descripcion="${escXml(it.nombre)}" `+
+      `ValorUnitario="${pu.toFixed(2)}" Importe="${r2(pu*it.cantidad).toFixed(2)}" ObjetoImp="02"/>`;
+  }).join("\n");
+  const xml=`<?xml version="1.0" encoding="UTF-8"?>
+<!-- DEMO: XML de ejemplo generado en el navegador. NO es un CFDI timbrado ni tiene validez fiscal. -->
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" Folio="${escXml(f.folio)}"
+  Fecha="${escXml(f.fecha)}T00:00:00" FormaPago="${escXml(f.formaPagoSat)}" MetodoPago="${escXml(f.metodoPago)}"
+  Moneda="MXN" SubTotal="${f.subtotal.toFixed(2)}" Descuento="${f.descuento.toFixed(2)}" Total="${f.total.toFixed(2)}"
+  TipoDeComprobante="I" Exportacion="01" LugarExpedicion="${escXml(r.cp||"00000")}">
+  <cfdi:Emisor Rfc="DEMO010101000" Nombre="ESTEBAN EMISOR DEMO" RegimenFiscal="616"/>
+  <cfdi:Receptor Rfc="${escXml(r.rfc)}" Nombre="${escXml(r.razonSocial)}"
+    DomicilioFiscalReceptor="${escXml(r.cp||"00000")}" RegimenFiscalReceptor="${escXml(r.regimen)}" UsoCFDI="${escXml(r.uso)}"/>
+  <cfdi:Conceptos>
+${conceptos}
+  </cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="${f.iva.toFixed(2)}"/>
+  <cfdi:Complemento>
+    <tfd:TimbreFiscalDigital xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="1.1"
+      UUID="${escXml(f.uuid)}" FechaTimbrado="${escXml(f.fecha)}T00:00:00" SelloCFD="DEMO" SelloSAT="DEMO"/>
+  </cfdi:Complemento>
+</cfdi:Comprobante>`;
+  const url=URL.createObjectURL(new Blob([xml],{type:"text/xml;charset=utf-8"}));
+  const a=document.createElement("a");
+  a.href=url;a.download="factura-"+f.folio+"-DEMO.xml";
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function confirmarCancelarFactura(id){
+  abrirModal(`<h3>¿Cancelar esta factura?</h3>
+    <div class="desc">Queda en el historial como cancelada y la venta podrá facturarse de nuevo. No se borra.</div>
+    <div class="acciones"><button class="btn sec" onclick="verFactura('${id}')">No, volver</button>
+    <button class="btn rojo" onclick="cancelarFactura('${id}')">Sí, cancelar</button></div>`);
+}
+function cancelarFactura(id){
+  const f=facturaDe(id);f.estado="cancelada";
+  const v=ventaDe(f.ventaId);
+  if(v&&v.facturaId===id){v.facturada=false;v.facturaId=null;}
+  guardar();cerrarModal();pintarTodo();
+}
+
+/* ===== Catálogos: CRUD completo ===== */
+function pintarCatalogo(){
+  const tabs=[["productos","📦 Productos y servicios"],["clientes","👥 Clientes"],["cuentas","🏦 Bancos y cuentas"]];
+  document.getElementById("chipsCatalogo").innerHTML=tabs.map(([id,tx])=>
+    `<button class="chip ${catalogo===id?"sel":""}" onclick="catalogo='${id}';pintarCatalogo()">${tx}</button>`).join("");
+  const cont=document.getElementById("contenidoCatalogo");
+  if(catalogo==="productos"){
+    cont.innerHTML=`<div class="fila-titulo"><h2>Productos y servicios</h2>
+      <button class="btn derecha" onclick="abrirProducto()">＋ Producto / servicio</button></div>
+      <div class="lista">${datos.productos.length?datos.productos.map(p=>`
+        <button class="item" onclick="abrirProducto('${p.id}')">
+          <div class="avatar">${p.tipo==="producto"?"📦":"🛎️"}</div>
+          <div><div class="principal">${esc(p.nombre)}</div>
+          <div class="detalle">${p.tipo==="producto"?"Producto":"Servicio"}${p.categoria?" · "+esc(p.categoria):""}
+            ${p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined?" · Stock: "+p.stock:""}
+            ${p.codigoBarras?" · "+esc(p.codigoBarras):""}</div></div>
+          <div class="importe">${dinero(p.precio)}</div></button>`).join("")
+        :`<div class="vacio"><div class="grande">📦</div><b>Catálogo vacío</b>
+           Agrega lo que Esteban vende, con precio ya con IVA incluido.</div>`}</div>`;
+  }else if(catalogo==="clientes"){
+    cont.innerHTML=`<div class="fila-titulo"><h2>Clientes</h2>
+      <button class="btn derecha" onclick="abrirCliente()">＋ Cliente</button></div>
+      <div class="lista">${datos.clientes.length?datos.clientes.map(c=>`
+        <button class="item" onclick="abrirCliente('${c.id}')">
+          <div class="avatar">${esc(c.nombre.trim().charAt(0).toUpperCase()||"?")}</div>
+          <div><div class="principal">${esc(c.nombre)}</div>
+          <div class="detalle">${esc(c.rfc||"Sin RFC")}${c.correo?" · "+esc(c.correo):""}</div></div>
+          <div class="importe">›</div></button>`).join("")
+        :`<div class="vacio"><div class="grande">👥</div><b>Sin clientes</b>
+           Agrega clientes con sus datos fiscales para facturar rápido.</div>`}</div>`;
+  }else{
+    cont.innerHTML=`<div class="fila-titulo"><h2>Bancos y cuentas receptoras</h2>
+      <button class="btn derecha" onclick="abrirCuenta()">＋ Cuenta</button></div>
+      <div class="lista">${datos.cuentas.length?datos.cuentas.map(c=>`
+        <button class="item" onclick="abrirCuenta('${c.id}')">
+          <div class="avatar">🏦</div>
+          <div><div class="principal">${esc(c.nombre)}</div>
+          <div class="detalle">${esc([c.banco,c.cuenta].filter(Boolean).join(" · ")||"Cuenta receptora")}</div></div>
+          <div class="importe">›</div></button>`).join("")
+        :`<div class="vacio"><div class="grande">🏦</div><b>Sin cuentas</b>
+           Agrega la caja y las cuentas donde Esteban recibe pagos.</div>`}</div>`;
+  }
+}
+let formEstado={};
+function campoForm(etiqueta,clave,extra){
+  return `<label class="campo">${etiqueta}</label>
+    <input class="campo" value="${esc(formEstado[clave]??"")}" ${extra||""}
+      oninput="formEstado.${clave}=this.value">`;
+}
+function abrirCliente(id,volverA){
+  const c=id?clienteDe(id):{nombre:"",rfc:"",correo:"",cp:"",regimen:"612",uso:"G03"};
+  formEstado={...c};
+  abrirModal(`<h3>${id?"Editar cliente":"Cliente nuevo"}</h3>
+    <div class="desc">Datos fiscales para facturar sin recapturar.</div>
+    ${campoForm("Nombre o razón social *","nombre")}
+    <div class="dos">
+      <div>${campoForm("RFC","rfc",'style="text-transform:uppercase"')}</div>
+      <div>${campoForm("Código postal fiscal","cp",'inputmode="numeric" maxlength="5"')}</div>
+    </div>
+    ${campoForm("Correo (para enviarle su factura)","correo",'inputmode="email"')}
+    <label class="campo">Régimen fiscal</label>
+    <div class="chips" id="chipsRegimen">${REGIMENES.map(([clave,nombre])=>
+      `<button class="chip ${formEstado.regimen===clave?"sel":""}" data-reg="${clave}"
+        onclick="formEstado.regimen='${clave}';marcarChips('chipsRegimen','data-reg','${clave}')">${clave} · ${nombre}</button>`).join("")}</div>
+    <label class="campo">Uso de CFDI habitual</label>
+    <div class="chips" id="chipsUso">${USOS_CFDI.map(([clave,nombre])=>
+      `<button class="chip ${formEstado.uso===clave?"sel":""}" data-uso="${clave}"
+        onclick="formEstado.uso='${clave}';marcarChips('chipsUso','data-uso','${clave}')">${clave} · ${nombre}</button>`).join("")}</div>
+    <div id="errorForm"></div>
+    <div class="acciones">
+      ${id?`<button class="btn rojo" onclick="borrarCliente('${id}')">Eliminar</button>`:""}
+      <button class="btn sec" onclick="cerrarModal()">Cancelar</button>
+      <button class="btn verde" onclick="guardarCliente('${id||""}','${volverA||""}')">Guardar</button>
+    </div>`);
+}
+function guardarCliente(id,volverA){
+  if(!String(formEstado.nombre||"").trim()){
+    document.getElementById("errorForm").innerHTML=`<div class="aviso">Falta el nombre del cliente.</div>`;
+    return;
+  }
+  const d={nombre:formEstado.nombre.trim(),rfc:String(formEstado.rfc||"").trim().toUpperCase(),
+    correo:String(formEstado.correo||"").trim(),cp:String(formEstado.cp||"").trim(),
+    regimen:formEstado.regimen||"612",uso:formEstado.uso||"G03"};
+  if(id)Object.assign(clienteDe(id),d);
+  else{const nuevo={id:uid(),...d};datos.clientes.push(nuevo);
+       if(volverA==="venta")pos.clienteId=nuevo.id;}
+  guardar();cerrarModal();pintarTodo();
+  if(volverA==="venta")pintarCarrito();
+}
+function borrarCliente(id){
+  if(datos.ventas.some(v=>v.clienteId===id&&v.estado!=="cancelada")){
+    abrirModal(`<h3>No se puede eliminar</h3>
+      <div class="desc">Este cliente ya tiene ventas. Se conserva para no perder el historial.</div>
+      <div class="acciones"><button class="btn" onclick="cerrarModal()">Entendido</button></div>`);
+    return;
+  }
+  datos.clientes=datos.clientes.filter(c=>c.id!==id);
+  if(pos.clienteId===id)pos.clienteId=null;
+  guardar();cerrarModal();pintarTodo();
+}
+function abrirProducto(id){
+  const p=id?productoDe(id):{nombre:"",tipo:"servicio",categoria:"",codigoBarras:"",
+    codigoInterno:"",stock:"",precio:"",iva:16,clave:"01010101",unidad:"E48 · Servicio"};
+  formEstado={...p};
+  abrirModal(`<h3>${id?"Editar":"Nuevo"} producto / servicio</h3>
+    <div class="desc">El precio ya incluye IVA; el sistema lo desglosa al vender.</div>
+    <label class="campo">Tipo</label>
+    <div class="chips" id="chipsTipo">
+      <button class="chip ${formEstado.tipo==="producto"?"sel":""}" data-tipo="producto"
+        onclick="formEstado.tipo='producto';marcarChips('chipsTipo','data-tipo','producto')">📦 Producto</button>
+      <button class="chip ${formEstado.tipo==="servicio"?"sel":""}" data-tipo="servicio"
+        onclick="formEstado.tipo='servicio';marcarChips('chipsTipo','data-tipo','servicio')">🛎️ Servicio</button>
+    </div>
+    ${campoForm("Nombre *","nombre")}
+    <div class="dos">
+      <div>${campoForm("Precio con IVA incluido *","precio",'type="number" min="0" step="0.01" inputmode="decimal"')}</div>
+      <div>${campoForm("Stock (solo productos)","stock",'type="number" min="0" step="1" inputmode="numeric"')}</div>
+      <div>${campoForm("Categoría","categoria")}</div>
+      <div>${campoForm("Código de barras","codigoBarras")}</div>
+      <div>${campoForm("Código interno","codigoInterno")}</div>
+      <div>${campoForm("Clave SAT producto/servicio","clave")}</div>
+      <div>${campoForm("Unidad SAT","unidad")}</div>
+    </div>
+    <label class="campo">IVA incluido en el precio</label>
+    <div class="chips" id="chipsIva">
+      ${[16,0].map(v=>`<button class="chip ${Number(formEstado.iva)===v?"sel":""}" data-iva="${v}"
+        onclick="formEstado.iva=${v};marcarChips('chipsIva','data-iva','${v}')">${v}%</button>`).join("")}
+    </div>
+    <div id="errorForm"></div>
+    <div class="acciones">
+      ${id?`<button class="btn rojo" onclick="borrarProducto('${id}')">Eliminar</button>`:""}
+      <button class="btn sec" onclick="cerrarModal()">Cancelar</button>
+      <button class="btn verde" onclick="guardarProducto('${id||""}')">Guardar</button>
+    </div>`);
+}
+function guardarProducto(id){
+  const precio=r2(formEstado.precio);
+  if(!String(formEstado.nombre||"").trim()||!(precio>0)){
+    document.getElementById("errorForm").innerHTML=
+      `<div class="aviso">Falta el nombre o el precio con IVA incluido.</div>`;
+    return;
+  }
+  const stock=formEstado.stock===""||formEstado.stock===null||formEstado.stock===undefined?
+    null:Math.max(0,Math.floor(Number(formEstado.stock)||0));
+  const d={nombre:formEstado.nombre.trim(),tipo:formEstado.tipo||"servicio",
+    categoria:String(formEstado.categoria||"").trim(),
+    codigoBarras:String(formEstado.codigoBarras||"").trim(),
+    codigoInterno:String(formEstado.codigoInterno||"").trim(),
+    stock:formEstado.tipo==="producto"?stock:null,precio,
+    iva:Number(formEstado.iva)||0,
+    clave:String(formEstado.clave||"01010101").trim()||"01010101",
+    unidad:String(formEstado.unidad||"E48 · Servicio").trim()||"E48 · Servicio"};
+  if(id)Object.assign(productoDe(id),d);else datos.productos.push({id:uid(),...d});
+  guardar();cerrarModal();pintarTodo();
+}
+function borrarProducto(id){
+  datos.productos=datos.productos.filter(p=>p.id!==id);
+  delete pos.items[id];
+  guardar();cerrarModal();pintarTodo();
+}
+function abrirCuenta(id,volverA){
+  const c=id?cuentaDe(id):{nombre:"",banco:"",cuenta:""};
+  formEstado={...c};
+  abrirModal(`<h3>${id?"Editar cuenta":"Cuenta receptora nueva"}</h3>
+    <div class="desc">Caja o banco donde Esteban recibe el pago.</div>
+    ${campoForm("Nombre * (ej. Caja principal)","nombre")}
+    <div class="dos">
+      <div>${campoForm("Banco","banco")}</div>
+      <div>${campoForm("Cuenta / CLABE (referencia)","cuenta")}</div>
+    </div>
+    <div id="errorForm"></div>
+    <div class="acciones">
+      ${id?`<button class="btn rojo" onclick="borrarCuenta('${id}')">Eliminar</button>`:""}
+      <button class="btn sec" onclick="cerrarModal()">Cancelar</button>
+      <button class="btn verde" onclick="guardarCuenta('${id||""}','${volverA||""}')">Guardar</button>
+    </div>`);
+}
+function guardarCuenta(id,volverA){
+  if(!String(formEstado.nombre||"").trim()){
+    document.getElementById("errorForm").innerHTML=`<div class="aviso">Falta el nombre de la cuenta.</div>`;
+    return;
+  }
+  const d={nombre:formEstado.nombre.trim(),banco:String(formEstado.banco||"").trim(),
+           cuenta:String(formEstado.cuenta||"").trim()};
+  if(id)Object.assign(cuentaDe(id),d);
+  else{const nueva={id:uid(),...d};datos.cuentas.push(nueva);
+       if(volverA==="pago"&&pago)pago.cuentaId=nueva.id;}
+  guardar();pintarTodo();
+  if(volverA==="pago"&&pago)pintarPago();else cerrarModal();
+}
+function borrarCuenta(id){
+  datos.cuentas=datos.cuentas.filter(c=>c.id!==id);
+  guardar();cerrarModal();pintarTodo();
+}
+
+/* Datos de ejemplo genéricos, claramente marcados. Nada de las capturas. */
+function cargarEjemplo(){
+  const agregar=(lista,item,clave)=>{
+    if(!lista.some(x=>x[clave]===item[clave]))lista.push(item);
+  };
+  agregar(datos.clientes,{id:uid(),nombre:"Cliente de ejemplo",rfc:"XAXX010101000",
+    correo:"",cp:"",regimen:"612",uso:"G03"},"nombre");
+  agregar(datos.productos,{id:uid(),nombre:"Servicio de ejemplo",tipo:"servicio",
+    categoria:"Ejemplos",codigoBarras:"",codigoInterno:"EJ-SER-1",stock:null,
+    precio:100,iva:16,clave:"01010101",unidad:"E48 · Servicio"},"nombre");
+  agregar(datos.productos,{id:uid(),nombre:"Producto de ejemplo",tipo:"producto",
+    categoria:"Ejemplos",codigoBarras:"7500000000000",codigoInterno:"EJ-PRO-1",stock:10,
+    precio:116,iva:16,clave:"01010101",unidad:"H87 · Pieza"},"nombre");
+  agregar(datos.cuentas,{id:uid(),nombre:"Caja principal (ejemplo)",banco:"",cuenta:""},"nombre");
+  guardar();pintarTodo();
+  abrirModal(`<div class="centrado"><div style="font-size:46px">🧪</div>
+    <h3>Ejemplo cargado</h3>
+    <div class="desc">Cliente, servicio de $100, producto de $116 y caja de ejemplo.
+    El servicio de $100 desglosa $86.21 + $13.79 de IVA. Bórralos cuando cargues lo real.</div></div>
+    <div class="acciones"><button class="btn verde" onclick="cerrarModal();ir('vender')">Probar una venta</button></div>`);
+}
+
+/* ===== Modal propio ===== */
+function abrirModal(html){
+  document.getElementById("modal").innerHTML=html;
+  document.getElementById("fondoModal").classList.add("abierto");
+}
+function cerrarModal(){document.getElementById("fondoModal").classList.remove("abierto");}
+document.getElementById("fondoModal").addEventListener("click",e=>{
+  if(e.target.id==="fondoModal")cerrarModal();
+});
+
+ir("inicio");
+</script>
+</body>
+</html>

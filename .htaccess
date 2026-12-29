@@ -1,0 +1,12 @@
+# Facturación Esteban — Hostinger (rama main → public_html)
+DirectoryIndex index.php
+Options -Indexes
+
+# No servir configuración, documentación, esquema ni certificados por web.
+# config.php debe vivir FUERA de public_html; esto es una segunda barrera.
+<FilesMatch "(^config\.php$|\.(md|sql|cer|key|pem|log|bak|zip)$)">
+  Require all denied
+</FilesMatch>
+
+# La carpeta db/ y api/ no se navegan; la API futura se expone por rutas PHP concretas.
+RedirectMatch 403 ^/(db|api)/?$
