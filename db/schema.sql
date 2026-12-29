@@ -251,9 +251,9 @@ CREATE TABLE auditoria (
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
--- Estado completo de la app para sincronización transaccional versionada
--- (api.php). Las tablas normalizadas de arriba quedan para reportes y
--- para la siguiente etapa de endpoints por entidad.
+-- Espejo histórico del estado completo (respaldo y reversa). La fuente de
+-- verdad son las tablas normalizadas; api.php migra automáticamente desde
+-- aquí con respaldo previo y verificación, y sigue actualizando el espejo.
 CREATE TABLE estado_app (
   id TINYINT UNSIGNED PRIMARY KEY,
   datos JSON NULL,
@@ -281,4 +281,195 @@ CREATE TABLE respaldos_estado (
   creado_por BIGINT UNSIGNED NULL,
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_respaldos_fecha (creado_en)
+) ENGINE=InnoDB;
+
+-- ===== Base robusta: fuente de verdad normalizada =====
+-- Cada tabla de colección lleva además ext_id (id de la interfaz, único),
+-- datos_json (objeto completo fiel), posicion y version_registro;
+-- api.php agrega esas columnas a las tablas viejas al migrar.
+CREATE TABLE IF NOT EXISTS productos (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(190) NOT NULL DEFAULT '', tipo VARCHAR(20) NOT NULL DEFAULT 'producto',
+        categoria VARCHAR(80) NULL, marca VARCHAR(80) NULL,
+        codigo_barras VARCHAR(40) NULL, codigo_interno VARCHAR(40) NULL,
+        clave_sat VARCHAR(8) NULL, unidad_sat VARCHAR(10) NULL,
+        precio_con_iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+        precio_mayoreo DECIMAL(12,2) NOT NULL DEFAULT 0,
+        costo DECIMAL(12,2) NOT NULL DEFAULT 0,
+        iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+        stock_total DECIMAL(12,3) NULL, stock_minimo INT NOT NULL DEFAULT 0,
+        activo TINYINT(1) NOT NULL DEFAULT 1,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, ext_id VARCHAR(80) NULL, datos_json JSON NULL,
+              posicion INT NOT NULL DEFAULT 0,
+              version_registro BIGINT UNSIGNED NOT NULL DEFAULT 1,
+              actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+              UNIQUE KEY uq_ext_id (ext_id),
+        INDEX idx_productos_codigo (codigo_barras),
+        INDEX idx_productos_categoria (categoria)
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS vendedores (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(160) NOT NULL DEFAULT '', activo TINYINT(1) NOT NULL DEFAULT 1,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, ext_id VARCHAR(80) NULL, datos_json JSON NULL,
+              posicion INT NOT NULL DEFAULT 0,
+              version_registro BIGINT UNSIGNED NOT NULL DEFAULT 1,
+              actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+              UNIQUE KEY uq_ext_id (ext_id)
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS apartados (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        folio VARCHAR(30) NULL, sucursal_id BIGINT UNSIGNED NULL,
+        cliente_id BIGINT UNSIGNED NULL, estado VARCHAR(30) NULL,
+        total DECIMAL(12,2) NOT NULL DEFAULT 0, saldo DECIMAL(12,2) NOT NULL DEFAULT 0,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, ext_id VARCHAR(80) NULL, datos_json JSON NULL,
+              posicion INT NOT NULL DEFAULT 0,
+              version_registro BIGINT UNSIGNED NOT NULL DEFAULT 1,
+              actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+              UNIQUE KEY uq_ext_id (ext_id),
+        INDEX idx_apartados_estado (estado)
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS cortes (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        folio VARCHAR(30) NULL, sucursal_id BIGINT UNSIGNED NULL,
+        fecha DATE NULL, esperado DECIMAL(12,2) NOT NULL DEFAULT 0,
+        contado DECIMAL(12,2) NOT NULL DEFAULT 0,
+        diferencia DECIMAL(12,2) NOT NULL DEFAULT 0,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, ext_id VARCHAR(80) NULL, datos_json JSON NULL,
+              posicion INT NOT NULL DEFAULT 0,
+              version_registro BIGINT UNSIGNED NOT NULL DEFAULT 1,
+              actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+              UNIQUE KEY uq_ext_id (ext_id),
+        INDEX idx_cortes_fecha (fecha)
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS caja_movimientos (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        sucursal_id BIGINT UNSIGNED NULL, tipo VARCHAR(40) NULL,
+        monto DECIMAL(12,2) NOT NULL DEFAULT 0, fecha DATE NULL,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, ext_id VARCHAR(80) NULL, datos_json JSON NULL,
+              posicion INT NOT NULL DEFAULT 0,
+              version_registro BIGINT UNSIGNED NOT NULL DEFAULT 1,
+              actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+              UNIQUE KEY uq_ext_id (ext_id),
+        INDEX idx_caja_fecha (fecha), INDEX idx_caja_tipo (tipo)
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS kardex (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        producto_id BIGINT UNSIGNED NULL, sucursal_id BIGINT UNSIGNED NULL,
+        tipo VARCHAR(60) NULL, cantidad DECIMAL(12,3) NOT NULL DEFAULT 0,
+        existencia DECIMAL(12,3) NOT NULL DEFAULT 0,
+        referencia VARCHAR(60) NULL, fecha DATE NULL,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, ext_id VARCHAR(80) NULL, datos_json JSON NULL,
+              posicion INT NOT NULL DEFAULT 0,
+              version_registro BIGINT UNSIGNED NOT NULL DEFAULT 1,
+              actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+              UNIQUE KEY uq_ext_id (ext_id),
+        INDEX idx_kardex_producto (producto_id, fecha)
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS negocio_config (
+        id TINYINT UNSIGNED PRIMARY KEY, datos_json JSON NULL,
+        version_registro BIGINT UNSIGNED NOT NULL DEFAULT 1,
+        actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS stock_sucursal (
+        producto_id BIGINT UNSIGNED NOT NULL, sucursal_id BIGINT UNSIGNED NOT NULL,
+        existencia DECIMAL(12,3) NOT NULL DEFAULT 0,
+        actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (producto_id, sucursal_id),
+        CONSTRAINT fk_stock_producto FOREIGN KEY (producto_id)
+          REFERENCES productos(id) ON DELETE CASCADE,
+        CONSTRAINT fk_stock_sucursal FOREIGN KEY (sucursal_id)
+          REFERENCES sucursales(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS folios_secuencia (
+        serie VARCHAR(40) PRIMARY KEY, siguiente BIGINT UNSIGNED NOT NULL DEFAULT 1,
+        actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS idempotencia (
+        clave VARCHAR(120) PRIMARY KEY, entidad VARCHAR(40) NOT NULL,
+        ext_id VARCHAR(80) NOT NULL, usuario_id BIGINT UNSIGNED NULL,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_idempotencia_entidad (entidad, ext_id)
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS migraciones_sistema (
+        nombre VARCHAR(80) PRIMARY KEY, detalle JSON NULL,
+        aplicado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS venta_detalle (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  padre_id BIGINT UNSIGNED NOT NULL, producto_id BIGINT UNSIGNED NULL,
+  descripcion VARCHAR(255) NOT NULL DEFAULT '',
+  cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+  precio_con_iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+  costo DECIMAL(12,2) NOT NULL DEFAULT 0,
+  iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+  importe DECIMAL(12,2) NOT NULL DEFAULT 0,
+  datos_json JSON NULL, posicion INT NOT NULL DEFAULT 0,
+  INDEX idx_detalle_padre (padre_id),
+  CONSTRAINT fk_venta_detalle_padre FOREIGN KEY (padre_id)
+    REFERENCES ventas(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS factura_detalle (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  padre_id BIGINT UNSIGNED NOT NULL, producto_id BIGINT UNSIGNED NULL,
+  descripcion VARCHAR(255) NOT NULL DEFAULT '',
+  cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+  precio_con_iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+  costo DECIMAL(12,2) NOT NULL DEFAULT 0,
+  iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+  importe DECIMAL(12,2) NOT NULL DEFAULT 0,
+  datos_json JSON NULL, posicion INT NOT NULL DEFAULT 0,
+  INDEX idx_detalle_padre (padre_id),
+  CONSTRAINT fk_factura_detalle_padre FOREIGN KEY (padre_id)
+    REFERENCES facturas(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS cotizacion_detalle (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  padre_id BIGINT UNSIGNED NOT NULL, producto_id BIGINT UNSIGNED NULL,
+  descripcion VARCHAR(255) NOT NULL DEFAULT '',
+  cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+  precio_con_iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+  costo DECIMAL(12,2) NOT NULL DEFAULT 0,
+  iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+  importe DECIMAL(12,2) NOT NULL DEFAULT 0,
+  datos_json JSON NULL, posicion INT NOT NULL DEFAULT 0,
+  INDEX idx_detalle_padre (padre_id),
+  CONSTRAINT fk_cotizacion_detalle_padre FOREIGN KEY (padre_id)
+    REFERENCES cotizaciones(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS devolucion_detalle (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  padre_id BIGINT UNSIGNED NOT NULL, producto_id BIGINT UNSIGNED NULL,
+  descripcion VARCHAR(255) NOT NULL DEFAULT '',
+  cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+  precio_con_iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+  costo DECIMAL(12,2) NOT NULL DEFAULT 0,
+  iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+  importe DECIMAL(12,2) NOT NULL DEFAULT 0,
+  datos_json JSON NULL, posicion INT NOT NULL DEFAULT 0,
+  INDEX idx_detalle_padre (padre_id),
+  CONSTRAINT fk_devolucion_detalle_padre FOREIGN KEY (padre_id)
+    REFERENCES devoluciones(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS apartado_detalle (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  padre_id BIGINT UNSIGNED NOT NULL, producto_id BIGINT UNSIGNED NULL,
+  descripcion VARCHAR(255) NOT NULL DEFAULT '',
+  cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+  precio_con_iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+  costo DECIMAL(12,2) NOT NULL DEFAULT 0,
+  iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+  importe DECIMAL(12,2) NOT NULL DEFAULT 0,
+  datos_json JSON NULL, posicion INT NOT NULL DEFAULT 0,
+  INDEX idx_detalle_padre (padre_id),
+  CONSTRAINT fk_apartado_detalle_padre FOREIGN KEY (padre_id)
+    REFERENCES apartados(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

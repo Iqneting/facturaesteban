@@ -509,3 +509,27 @@ fuera de `public_html` creándose en paralelo, formato
   cajero (payload sin costo, restaurar/rellenar al guardar, quitar
   secretos del estado). Sin PHP local (apt no respondió): falta probar
   en servidor real activar/entrar con 2 pasos y venta de cajero.
+- Base robusta tipo banco (Guillermo: «Hazlo bien como si fuera de
+  banco»): tablas normalizadas como fuente de verdad (sucursales,
+  clientes, productos, cuentas, vendedores, ventas+detalle,
+  facturas+detalle, abonos, cotizaciones/devoluciones/apartados+detalle,
+  cortes, caja_movimientos, kardex, stock_sucursal, negocio_config,
+  folios_secuencia, idempotencia, migraciones_sistema) con columnas
+  tipadas, índices, FK, ext_id único, datos_json fiel, posicion y
+  version_registro; estado_app = espejo histórico/respaldo. Migración
+  automática al primer acceso: respaldo previo, transacción,
+  verificación por hash canónico de lo reconstruido; si falla revierte,
+  audita y sigue como antes. Frontend guarda por entidad
+  (entidades_guardar, solo cambios, versión optimista, permisos por rol
+  en servidor); operaciones atómicas venta_crear/factura_crear/
+  abono_crear/venta_cancelar con idempotencia y stock atómico; folio
+  único serie+sucursal; sin conexión reintenta solo sin perder datos;
+  auditoría con cadena de hashes. Restaurar respaldo y borrar todo
+  sincronizan también las tablas. CSP sin unsafe-inline queda para la
+  siguiente etapa (exige mover JS y quitar onclick). Pruebas: node
+  --check OK, gradient=0, api.php parseado con tree-sitter-php sin
+  errores (index.php: 2 falsos positivos preexistentes por `?>` en un
+  string JS), balance de llaves OK, simulación Node del diff por
+  entidad (sin cambios/altas/edición/borrado/config) y simulación de
+  migración descomponer→reconstruir con hash idéntico. Sin PHP local:
+  falta prueba en vivo en Hostinger (plan en README). No subido a GitHub.

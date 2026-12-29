@@ -4,13 +4,13 @@
 // FUERA de public_html (../config.php); ./config.php solo es respaldo
 // para pruebas locales y .htaccess lo bloquea por web.
 //
-// Enfoque pragmático: el frontend trabaja con un objeto `datos`
-// (sucursales, clientes, productos, cuentas, ventas, abonos, facturas,
-// cotizaciones, devoluciones, emisor). La API guarda ese estado completo
-// de forma transaccional y versionada en la tabla estado_app, crea las
-// tablas normalizadas de db/schema.sql (listas para reportes y para la
-// siguiente etapa de endpoints por entidad) y registra auditoría.
-// Folios: el servidor valida unicidad y que los contadores no retrocedan.
+// Base robusta: las tablas normalizadas (sucursales, clientes, productos,
+// ventas + detalle, facturas, abonos, caja, kardex, etc.) son la fuente de
+// verdad, con llaves foráneas, índices, folios por serie en servidor,
+// idempotencia y transacciones. estado_app queda como espejo histórico y
+// respaldo para reversa. La migración desde el estado anterior es
+// automática, con respaldo previo y verificación de contenido; si falla,
+// el sistema sigue como antes y lo registra en auditoría.
 
 declare(strict_types=1);
 
@@ -365,7 +365,8 @@ function instalar(PDO $pdo): void {
     $ruta = __DIR__ . '/db/schema.sql';
     if (is_file($ruta)) {
         $sql = file_get_contents($ruta);
-        $sql = str_replace('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ', $sql);
+        $sql = preg_replace('/CREATE TABLE (?!IF NOT EXISTS)/',
+                            'CREATE TABLE IF NOT EXISTS ', $sql);
         foreach (array_filter(array_map('trim', explode(";\n", $sql))) as $sentencia) {
             // Quitar comentarios de línea para detectar sentencias reales.
             $limpia = preg_replace('/^--.*$/m', '', $sentencia);
@@ -452,11 +453,31 @@ function guardarRespaldo(PDO $pdo, ?string $datosJson, int $version, string $mot
 }
 function auditar(PDO $pdo, ?int $usuarioId, string $accion, string $entidad, ?array $detalle = null): void {
     try {
-        $stmt = $pdo->prepare(
-            'INSERT INTO auditoria (usuario_id, accion, entidad, detalle) VALUES (?, ?, ?, ?)'
-        );
-        $stmt->execute([$usuarioId, $accion, $entidad,
-            $detalle ? json_encode($detalle, JSON_UNESCAPED_UNICODE) : null]);
+        // Cadena de hashes: cada registro amarra el anterior; alterar el
+        // histórico rompe la cadena y se nota.
+        $detalleJson = $detalle ? json_encode($detalle, JSON_UNESCAPED_UNICODE) : null;
+        $anterior = null;
+        try {
+            $stmt = $pdo->query(
+                'SELECT hash_registro FROM auditoria ORDER BY id DESC LIMIT 1');
+            $anterior = $stmt->fetchColumn() ?: null;
+        } catch (Throwable $e) { /* columnas aún no creadas */ }
+        $hash = hash('sha256', ($anterior ?? '') . '|' . ($usuarioId ?? '') . '|'
+            . $accion . '|' . $entidad . '|' . ($detalleJson ?? '') . '|'
+            . microtime(true));
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO auditoria (usuario_id, accion, entidad, detalle,
+                                        hash_anterior, hash_registro)
+                 VALUES (?, ?, ?, ?, ?, ?)');
+            $stmt->execute([$usuarioId, $accion, $entidad, $detalleJson,
+                            $anterior, $hash]);
+        } catch (Throwable $e) {
+            $stmt = $pdo->prepare(
+                'INSERT INTO auditoria (usuario_id, accion, entidad, detalle)
+                 VALUES (?, ?, ?, ?)');
+            $stmt->execute([$usuarioId, $accion, $entidad, $detalleJson]);
+        }
     } catch (Throwable $e) {
         // La auditoría nunca debe tumbar la operación principal.
     }
@@ -584,6 +605,597 @@ function validarPermisosEstado(array $actual, array $nuevo, array $usuario): voi
             }
         }
     }
+}
+
+
+// ---------- Base robusta: tablas normalizadas como fuente de verdad ----------
+// Cada registro vive en su tabla con columnas tipadas e índices para
+// consultar/reportar, llaves foráneas donde aplica y `datos_json` con el
+// objeto completo tal como lo usa la interfaz (snapshot fiel: ningún campo
+// se pierde al migrar). estado_app queda como espejo histórico/respaldo y
+// para reversa; la lectura normal sale de las tablas normalizadas.
+function mapaColecciones(): array {
+    return [
+        'sucursales' => 'sucursales', 'clientes' => 'clientes',
+        'productos' => 'productos', 'cuentas' => 'cuentas_receptoras',
+        'vendedores' => 'vendedores', 'ventas' => 'ventas',
+        'facturas' => 'facturas', 'abonos' => 'abonos',
+        'cotizaciones' => 'cotizaciones', 'devoluciones' => 'devoluciones',
+        'apartados' => 'apartados', 'cortes' => 'cortes',
+        'movimientosCaja' => 'caja_movimientos', 'kardex' => 'kardex',
+    ];
+}
+function columnaExiste(PDO $pdo, string $tabla, string $columna): bool {
+    $stmt = $pdo->prepare(
+        'SELECT COUNT(*) FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?'
+    );
+    $stmt->execute([$tabla, $columna]);
+    return (int)$stmt->fetchColumn() > 0;
+}
+function agregarColumnaSiFalta(PDO $pdo, string $tabla, string $columna, string $definicion): void {
+    if (!columnaExiste($pdo, $tabla, $columna)) {
+        $pdo->exec('ALTER TABLE ' . $tabla . ' ADD COLUMN ' . $columna . ' ' . $definicion);
+    }
+}
+function asegurarTablasRobustas(PDO $pdo): void {
+    static $hecho = false;
+    if ($hecho) return;
+    $hecho = true;
+    $comun = "ext_id VARCHAR(80) NULL, datos_json JSON NULL,
+              posicion INT NOT NULL DEFAULT 0,
+              version_registro BIGINT UNSIGNED NOT NULL DEFAULT 1,
+              actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
+              UNIQUE KEY uq_ext_id (ext_id)";
+    $pdo->exec("CREATE TABLE IF NOT EXISTS productos (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(190) NOT NULL DEFAULT '', tipo VARCHAR(20) NOT NULL DEFAULT 'producto',
+        categoria VARCHAR(80) NULL, marca VARCHAR(80) NULL,
+        codigo_barras VARCHAR(40) NULL, codigo_interno VARCHAR(40) NULL,
+        clave_sat VARCHAR(8) NULL, unidad_sat VARCHAR(10) NULL,
+        precio_con_iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+        precio_mayoreo DECIMAL(12,2) NOT NULL DEFAULT 0,
+        costo DECIMAL(12,2) NOT NULL DEFAULT 0,
+        iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+        stock_total DECIMAL(12,3) NULL, stock_minimo INT NOT NULL DEFAULT 0,
+        activo TINYINT(1) NOT NULL DEFAULT 1,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, $comun,
+        INDEX idx_productos_codigo (codigo_barras),
+        INDEX idx_productos_categoria (categoria)
+      ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS vendedores (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        nombre VARCHAR(160) NOT NULL DEFAULT '', activo TINYINT(1) NOT NULL DEFAULT 1,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, $comun
+      ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS apartados (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        folio VARCHAR(30) NULL, sucursal_id BIGINT UNSIGNED NULL,
+        cliente_id BIGINT UNSIGNED NULL, estado VARCHAR(30) NULL,
+        total DECIMAL(12,2) NOT NULL DEFAULT 0, saldo DECIMAL(12,2) NOT NULL DEFAULT 0,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, $comun,
+        INDEX idx_apartados_estado (estado)
+      ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS cortes (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        folio VARCHAR(30) NULL, sucursal_id BIGINT UNSIGNED NULL,
+        fecha DATE NULL, esperado DECIMAL(12,2) NOT NULL DEFAULT 0,
+        contado DECIMAL(12,2) NOT NULL DEFAULT 0,
+        diferencia DECIMAL(12,2) NOT NULL DEFAULT 0,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, $comun,
+        INDEX idx_cortes_fecha (fecha)
+      ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS caja_movimientos (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        sucursal_id BIGINT UNSIGNED NULL, tipo VARCHAR(40) NULL,
+        monto DECIMAL(12,2) NOT NULL DEFAULT 0, fecha DATE NULL,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, $comun,
+        INDEX idx_caja_fecha (fecha), INDEX idx_caja_tipo (tipo)
+      ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS kardex (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        producto_id BIGINT UNSIGNED NULL, sucursal_id BIGINT UNSIGNED NULL,
+        tipo VARCHAR(60) NULL, cantidad DECIMAL(12,3) NOT NULL DEFAULT 0,
+        existencia DECIMAL(12,3) NOT NULL DEFAULT 0,
+        referencia VARCHAR(60) NULL, fecha DATE NULL,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP, $comun,
+        INDEX idx_kardex_producto (producto_id, fecha)
+      ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS negocio_config (
+        id TINYINT UNSIGNED PRIMARY KEY, datos_json JSON NULL,
+        version_registro BIGINT UNSIGNED NOT NULL DEFAULT 1,
+        actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS stock_sucursal (
+        producto_id BIGINT UNSIGNED NOT NULL, sucursal_id BIGINT UNSIGNED NOT NULL,
+        existencia DECIMAL(12,3) NOT NULL DEFAULT 0,
+        actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (producto_id, sucursal_id),
+        CONSTRAINT fk_stock_producto FOREIGN KEY (producto_id)
+          REFERENCES productos(id) ON DELETE CASCADE,
+        CONSTRAINT fk_stock_sucursal FOREIGN KEY (sucursal_id)
+          REFERENCES sucursales(id) ON DELETE CASCADE
+      ) ENGINE=InnoDB");
+    foreach (['venta_detalle' => 'ventas', 'factura_detalle' => 'facturas',
+              'cotizacion_detalle' => 'cotizaciones',
+              'devolucion_detalle' => 'devoluciones',
+              'apartado_detalle' => 'apartados'] as $detalle => $padre) {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS $detalle (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            padre_id BIGINT UNSIGNED NOT NULL, producto_id BIGINT UNSIGNED NULL,
+            descripcion VARCHAR(255) NOT NULL DEFAULT '',
+            cantidad DECIMAL(12,3) NOT NULL DEFAULT 1,
+            precio_con_iva DECIMAL(12,2) NOT NULL DEFAULT 0,
+            costo DECIMAL(12,2) NOT NULL DEFAULT 0,
+            iva_porcentaje DECIMAL(5,2) NOT NULL DEFAULT 16,
+            importe DECIMAL(12,2) NOT NULL DEFAULT 0,
+            datos_json JSON NULL, posicion INT NOT NULL DEFAULT 0,
+            INDEX idx_detalle_padre (padre_id),
+            CONSTRAINT fk_{$detalle}_padre FOREIGN KEY (padre_id)
+              REFERENCES $padre(id) ON DELETE CASCADE
+          ) ENGINE=InnoDB");
+    }
+    $pdo->exec("CREATE TABLE IF NOT EXISTS folios_secuencia (
+        serie VARCHAR(40) PRIMARY KEY, siguiente BIGINT UNSIGNED NOT NULL DEFAULT 1,
+        actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS idempotencia (
+        clave VARCHAR(120) PRIMARY KEY, entidad VARCHAR(40) NOT NULL,
+        ext_id VARCHAR(80) NOT NULL, usuario_id BIGINT UNSIGNED NULL,
+        creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_idempotencia_entidad (entidad, ext_id)
+      ) ENGINE=InnoDB");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS migraciones_sistema (
+        nombre VARCHAR(80) PRIMARY KEY, detalle JSON NULL,
+        aplicado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB");
+    // Columnas comunes en tablas que ya existían desde el esquema inicial.
+    foreach (['sucursales','clientes','cuentas_receptoras','ventas','facturas',
+              'abonos','cotizaciones','devoluciones'] as $tabla) {
+        agregarColumnaSiFalta($pdo, $tabla, 'ext_id', 'VARCHAR(80) NULL');
+        agregarColumnaSiFalta($pdo, $tabla, 'datos_json', 'JSON NULL');
+        agregarColumnaSiFalta($pdo, $tabla, 'posicion', 'INT NOT NULL DEFAULT 0');
+        agregarColumnaSiFalta($pdo, $tabla, 'version_registro',
+                              'BIGINT UNSIGNED NOT NULL DEFAULT 1');
+        agregarColumnaSiFalta($pdo, $tabla, 'actualizado_en',
+            'TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP');
+        try { $pdo->exec("ALTER TABLE $tabla ADD UNIQUE KEY uq_{$tabla}_ext (ext_id)"); }
+        catch (Throwable $e) { /* ya existe */ }
+    }
+    agregarColumnaSiFalta($pdo, 'ventas', 'serie', 'VARCHAR(20) NULL');
+    agregarColumnaSiFalta($pdo, 'facturas', 'serie', 'VARCHAR(20) NULL');
+    agregarColumnaSiFalta($pdo, 'facturas', 'tipo_documento', 'VARCHAR(40) NULL');
+    agregarColumnaSiFalta($pdo, 'facturas', 'estado_timbrado', 'VARCHAR(60) NULL');
+    agregarColumnaSiFalta($pdo, 'auditoria', 'hash_anterior', 'CHAR(64) NULL');
+    agregarColumnaSiFalta($pdo, 'auditoria', 'hash_registro', 'CHAR(64) NULL');
+    // Folio único por serie+sucursal, no global: se quita el único viejo.
+    foreach (['ventas','facturas','cotizaciones','devoluciones'] as $tabla) {
+        try { $pdo->exec("ALTER TABLE $tabla DROP INDEX folio"); }
+        catch (Throwable $e) { /* ya no existe */ }
+    }
+    try { $pdo->exec('ALTER TABLE ventas ADD UNIQUE KEY uq_venta_folio (serie, sucursal_id, folio)'); }
+    catch (Throwable $e) { /* ya existe */ }
+    try { $pdo->exec('ALTER TABLE facturas ADD UNIQUE KEY uq_factura_folio (serie, sucursal_id, folio)'); }
+    catch (Throwable $e) { /* ya existe */ }
+    // Referencias que en la práctica pueden faltar (público en general, etc.).
+    foreach ([['facturas','cliente_id','BIGINT UNSIGNED NULL'],
+              ['abonos','venta_id','BIGINT UNSIGNED NULL'],
+              ['devoluciones','venta_id','BIGINT UNSIGNED NULL']] as [$t, $c, $def]) {
+        try { $pdo->exec("ALTER TABLE $t MODIFY $c $def"); }
+        catch (Throwable $e) { /* ya está así */ }
+    }
+}
+function migracionRobustaActiva(PDO $pdo): bool {
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM migraciones_sistema WHERE nombre = 'normalizado_v1'");
+        $stmt->execute();
+        return (int)$stmt->fetchColumn() > 0;
+    } catch (Throwable $e) { return false; }
+}
+function txt($v, int $max): ?string {
+    if ($v === null || $v === '') return null;
+    return mb_substr((string)$v, 0, $max);
+}
+function num($v): float { return is_numeric($v) ? (float)$v : 0.0; }
+function fechaValida($v): ?string {
+    $f = substr((string)($v ?? ''), 0, 10);
+    return preg_match('/^\d{4}-\d{2}-\d{2}$/', $f) ? $f : null;
+}
+function valoresTipados(string $coleccion, array $it, array $mapas): array {
+    $ref = function (string $col, $ext) use ($mapas) {
+        return $ext !== null && isset($mapas[$col][(string)$ext])
+            ? $mapas[$col][(string)$ext] : null;
+    };
+    switch ($coleccion) {
+        case 'sucursales': return [
+            'nombre' => txt($it['nombre'] ?? 'Sin nombre', 120) ?? 'Sin nombre',
+            'direccion' => txt($it['direccion'] ?? null, 255),
+            'telefono' => txt($it['telefono'] ?? null, 40),
+            'codigo_postal' => txt($it['cp'] ?? ($it['codigoPostal'] ?? null), 5),
+            'emoji' => txt($it['emoji'] ?? '🏪', 16) ?? '🏪',
+            'color' => txt($it['color'] ?? null, 9),
+            'activa' => ($it['activa'] ?? true) === false ? 0 : 1];
+        case 'clientes': return [
+            'nombre' => txt($it['nombre'] ?? 'Sin nombre', 190) ?? 'Sin nombre',
+            'rfc' => txt($it['rfc'] ?? '', 13) ?? '',
+            'correo' => txt($it['correo'] ?? ($it['email'] ?? null), 190),
+            'codigo_postal' => txt($it['cp'] ?? null, 5),
+            'regimen_fiscal' => txt($it['regimen'] ?? null, 3),
+            'uso_cfdi' => txt($it['uso'] ?? 'G03', 3) ?? 'G03',
+            'puntos' => (int)num($it['puntos'] ?? 0),
+            'activo' => ($it['activo'] ?? true) === false ? 0 : 1];
+        case 'productos': return [
+            'nombre' => txt($it['nombre'] ?? 'Sin nombre', 190) ?? 'Sin nombre',
+            'tipo' => ($it['tipo'] ?? 'producto') === 'servicio' ? 'servicio' : 'producto',
+            'categoria' => txt($it['categoria'] ?? null, 80),
+            'marca' => txt($it['marca'] ?? null, 80),
+            'codigo_barras' => txt($it['codigoBarras'] ?? null, 40),
+            'codigo_interno' => txt($it['codigoInterno'] ?? ($it['codigo'] ?? null), 40),
+            'clave_sat' => txt($it['claveSat'] ?? null, 8),
+            'unidad_sat' => txt($it['unidadSat'] ?? ($it['unidad'] ?? null), 10),
+            'precio_con_iva' => num($it['precio'] ?? 0),
+            'precio_mayoreo' => num($it['precioMayoreo'] ?? 0),
+            'costo' => num($it['costo'] ?? 0),
+            'iva_porcentaje' => num($it['iva'] ?? 16),
+            'stock_total' => isset($it['stock']) && $it['stock'] !== null
+                ? num($it['stock']) : null,
+            'stock_minimo' => (int)num($it['stockMinimo'] ?? 0),
+            'activo' => ($it['activo'] ?? true) === false ? 0 : 1];
+        case 'cuentas': return [
+            'nombre' => txt($it['nombre'] ?? 'Sin nombre', 120) ?? 'Sin nombre',
+            'banco' => txt($it['banco'] ?? null, 80),
+            'cuenta' => txt($it['cuenta'] ?? null, 40),
+            'activo' => ($it['activo'] ?? true) === false ? 0 : 1];
+        case 'vendedores': return [
+            'nombre' => txt($it['nombre'] ?? 'Sin nombre', 160) ?? 'Sin nombre',
+            'activo' => ($it['activo'] ?? true) === false ? 0 : 1];
+        case 'ventas': return [
+            'folio' => txt($it['folio'] ?? ($it['id'] ?? ''), 20) ?? '',
+            'serie' => txt($it['serie'] ?? null, 20),
+            'sucursal_id' => $ref('sucursales', $it['sucursalId'] ?? null),
+            'sucursal_nombre' => txt($it['sucursalNombre'] ?? null, 120),
+            'cliente_id' => $ref('clientes', $it['clienteId'] ?? null),
+            'vendedor_id' => $ref('vendedores', $it['vendedorId'] ?? null),
+            'fecha' => fechaValida($it['fecha'] ?? null) ?? date('Y-m-d'),
+            'tipo' => ($it['tipo'] ?? 'contado') === 'credito' ? 'credito' : 'contado',
+            'estado' => in_array($it['estado'] ?? '', ['pagada','credito','cancelada'], true)
+                ? $it['estado'] : 'pagada',
+            'forma_pago' => txt($it['formaPago'] ?? null, 40),
+            'cuenta_receptora_id' => $ref('cuentas', $it['cuentaId'] ?? null),
+            'subtotal' => num($it['subtotal'] ?? 0),
+            'descuentos' => num($it['descuentos'] ?? 0),
+            'isr_retenido' => num($it['isr'] ?? 0), 'ieps' => num($it['ieps'] ?? 0),
+            'iva' => num($it['iva'] ?? 0), 'intereses' => num($it['intereses'] ?? 0),
+            'total' => num($it['total'] ?? 0), 'saldo' => num($it['saldo'] ?? 0),
+            'comision' => num($it['comision'] ?? 0),
+            'puntos_usados' => (int)num($it['puntosUsados'] ?? 0),
+            'puntos_ganados' => (int)num($it['puntosGanados'] ?? 0),
+            'notas' => txt($it['notas'] ?? null, 255),
+            'vence' => fechaValida($it['vence'] ?? null),
+            'devuelto_total' => num($it['devueltoTotal'] ?? 0),
+            'eticket_token' => txt($it['eticket'] ?? null, 64)];
+        case 'facturas': return [
+            'folio' => txt($it['folio'] ?? ($it['id'] ?? ''), 20) ?? '',
+            'serie' => txt($it['serie'] ?? null, 20),
+            'tipo_documento' => txt($it['tipoDocumento'] ?? 'factura', 40),
+            'estado_timbrado' => txt($it['estadoTimbrado'] ?? null, 60),
+            'sucursal_id' => $ref('sucursales', $it['sucursalId'] ?? null),
+            'sucursal_nombre' => txt($it['sucursalNombre'] ?? null, 120),
+            'lugar_expedicion' => txt($it['lugarExpedicion'] ?? null, 5),
+            'venta_id' => $ref('ventas', $it['ventaId'] ?? null),
+            'cliente_id' => $ref('clientes', $it['clienteId'] ?? null),
+            'fecha' => fechaValida($it['fecha'] ?? null) ?? date('Y-m-d'),
+            'estado' => in_array($it['estado'] ?? '', ['borrador','timbrada','cancelada'], true)
+                ? $it['estado'] : 'borrador',
+            'metodo_pago' => txt($it['formaPago'] ?? null, 40),
+            'forma_pago_sat' => txt($it['formaPagoSat'] ?? null, 2),
+            'tipo_pago' => ($it['metodoPago'] ?? 'PUE') === 'PPD' ? 'PPD' : 'PUE',
+            'uso_cfdi' => txt($it['receptor']['uso'] ?? 'G03', 3) ?? 'G03',
+            'subtotal' => num($it['subtotal'] ?? 0), 'iva' => num($it['iva'] ?? 0),
+            'total' => num($it['total'] ?? 0),
+            'uuid' => (isset($it['uuid']) && preg_match(
+                '/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/',
+                (string)$it['uuid'])) ? $it['uuid'] : null];
+        case 'abonos': return [
+            'venta_id' => $ref('ventas', $it['ventaId'] ?? null),
+            'monto' => num($it['monto'] ?? 0),
+            'forma_pago' => txt($it['formaPago'] ?? null, 40),
+            'cuenta_receptora_id' => $ref('cuentas', $it['cuentaId'] ?? null)];
+        case 'cotizaciones': return [
+            'folio' => txt($it['folio'] ?? ($it['id'] ?? ''), 20) ?? '',
+            'sucursal_id' => $ref('sucursales', $it['sucursalId'] ?? null),
+            'cliente_id' => $ref('clientes', $it['clienteId'] ?? null),
+            'estado' => in_array($it['estado'] ?? '', ['abierta','convertida','cancelada'], true)
+                ? $it['estado'] : 'abierta',
+            'subtotal' => num($it['subtotal'] ?? 0), 'iva' => num($it['iva'] ?? 0),
+            'total' => num($it['total'] ?? 0)];
+        case 'devoluciones': return [
+            'folio' => txt($it['folio'] ?? ($it['id'] ?? ''), 20) ?? '',
+            'venta_id' => $ref('ventas', $it['ventaId'] ?? null),
+            'sucursal_id' => $ref('sucursales', $it['sucursalId'] ?? null),
+            'motivo' => txt($it['motivo'] ?? null, 80),
+            'monto' => num($it['total'] ?? ($it['monto'] ?? 0))];
+        case 'apartados': return [
+            'folio' => txt($it['folio'] ?? null, 30),
+            'sucursal_id' => $ref('sucursales', $it['sucursalId'] ?? null),
+            'cliente_id' => $ref('clientes', $it['clienteId'] ?? null),
+            'estado' => txt($it['estado'] ?? null, 30),
+            'total' => num($it['total'] ?? 0), 'saldo' => num($it['saldo'] ?? 0)];
+        case 'cortes': return [
+            'folio' => txt($it['folio'] ?? null, 30),
+            'sucursal_id' => $ref('sucursales', $it['sucursalId'] ?? null),
+            'fecha' => fechaValida($it['fecha'] ?? null),
+            'esperado' => num($it['esperado'] ?? 0),
+            'contado' => num($it['contado'] ?? 0),
+            'diferencia' => num($it['diferencia'] ?? 0)];
+        case 'movimientosCaja': return [
+            'sucursal_id' => $ref('sucursales', $it['sucursalId'] ?? null),
+            'tipo' => txt($it['tipo'] ?? null, 40),
+            'monto' => num($it['monto'] ?? 0),
+            'fecha' => fechaValida($it['fecha'] ?? null)];
+        case 'kardex': return [
+            'producto_id' => $ref('productos', $it['productoId'] ?? null),
+            'sucursal_id' => $ref('sucursales', $it['sucursalId'] ?? null),
+            'tipo' => txt($it['tipo'] ?? null, 60),
+            'cantidad' => num($it['cantidad'] ?? 0),
+            'existencia' => num($it['existencia'] ?? 0),
+            'referencia' => txt($it['referencia'] ?? null, 60),
+            'fecha' => fechaValida($it['fecha'] ?? null)];
+    }
+    return [];
+}
+function sincronizarNormalizado(PDO $pdo, array $estado): void {
+    // Debe llamarse dentro de una transacción: o queda todo o no queda nada.
+    $mapa = mapaColecciones();
+    foreach (['venta_detalle','factura_detalle','cotizacion_detalle',
+              'devolucion_detalle','apartado_detalle','stock_sucursal'] as $t) {
+        $pdo->exec('DELETE FROM ' . $t);
+    }
+    $mapas = [];
+    $vistosPorColeccion = [];
+    foreach ($mapa as $coleccion => $tabla) {
+        $items = is_array($estado[$coleccion] ?? null) ? $estado[$coleccion] : [];
+        $vistos = [];
+        foreach ($items as $pos => $item) {
+            if (!is_array($item) || !isset($item['id'])) continue;
+            $extId = (string)$item['id'];
+            $vistos[] = $extId;
+            $cols = valoresTipados($coleccion, $item, $mapas);
+            $cols['ext_id'] = $extId;
+            $cols['datos_json'] = json_encode($item, JSON_UNESCAPED_UNICODE);
+            $cols['posicion'] = (int)$pos;
+            $nombres = array_keys($cols);
+            $sql = 'INSERT INTO ' . $tabla . ' (' . implode(',', $nombres) . ')
+                    VALUES (' . implode(',', array_fill(0, count($nombres), '?')) . ')
+                    ON DUPLICATE KEY UPDATE ' . implode(',', array_map(
+                        fn($c) => $c . ' = VALUES(' . $c . ')',
+                        array_filter($nombres, fn($c) => $c !== 'ext_id')))
+                    . ', version_registro = version_registro + 1';
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute(array_values($cols));
+        }
+        $vistosPorColeccion[$coleccion] = $vistos;
+        $mapas[$coleccion] = [];
+        $stmt = $pdo->query('SELECT id, ext_id FROM ' . $tabla . ' WHERE ext_id IS NOT NULL');
+        foreach ($stmt->fetchAll() as $fila) {
+            if (in_array((string)$fila['ext_id'], $vistos, true)) {
+                $mapas[$coleccion][(string)$fila['ext_id']] = (int)$fila['id'];
+            }
+        }
+    }
+    // Borrar lo que ya no está, en orden inverso de dependencias para
+    // respetar las llaves foráneas (abonos antes que ventas, etc.).
+    foreach (array_reverse($mapa, true) as $coleccion => $tabla) {
+        $vistos = $vistosPorColeccion[$coleccion] ?? [];
+        if ($vistos) {
+            $stmt = $pdo->prepare('DELETE FROM ' . $tabla
+                . ' WHERE ext_id IS NULL OR ext_id NOT IN ('
+                . implode(',', array_fill(0, count($vistos), '?')) . ')');
+            $stmt->execute($vistos);
+        } else {
+            $pdo->exec('DELETE FROM ' . $tabla);
+        }
+    }
+    // Detalle de documentos e inventario por sucursal.
+    $detalles = ['ventas' => 'venta_detalle', 'facturas' => 'factura_detalle',
+                 'cotizaciones' => 'cotizacion_detalle',
+                 'devoluciones' => 'devolucion_detalle',
+                 'apartados' => 'apartado_detalle'];
+    foreach ($detalles as $coleccion => $tablaDetalle) {
+        $stmt = $pdo->prepare('INSERT INTO ' . $tablaDetalle .
+            ' (padre_id, producto_id, descripcion, cantidad, precio_con_iva,
+               costo, iva_porcentaje, importe, datos_json, posicion)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach (($estado[$coleccion] ?? []) as $doc) {
+            if (!is_array($doc) || !isset($mapas[$coleccion][(string)($doc['id'] ?? '')])) continue;
+            $padreId = $mapas[$coleccion][(string)$doc['id']];
+            foreach (($doc['items'] ?? []) as $pos => $it) {
+                if (!is_array($it)) continue;
+                $cantidad = num($it['cantidad'] ?? 1);
+                $precio = num($it['precio'] ?? 0);
+                $stmt->execute([$padreId,
+                    $mapas['productos'][(string)($it['productoId'] ?? '')] ?? null,
+                    txt($it['nombre'] ?? ($it['descripcion'] ?? ''), 255) ?? '',
+                    $cantidad, $precio, num($it['costo'] ?? 0),
+                    num($it['iva'] ?? 16), num($it['importe'] ?? ($cantidad * $precio)),
+                    json_encode($it, JSON_UNESCAPED_UNICODE), (int)$pos]);
+            }
+        }
+    }
+    $stmt = $pdo->prepare('INSERT INTO stock_sucursal (producto_id, sucursal_id, existencia)
+                           VALUES (?, ?, ?)');
+    foreach (($estado['productos'] ?? []) as $p) {
+        if (!is_array($p) || !isset($mapas['productos'][(string)($p['id'] ?? '')])) continue;
+        foreach (($p['stockSucursales'] ?? []) as $sucExt => $existencia) {
+            if (!isset($mapas['sucursales'][(string)$sucExt])) continue;
+            $stmt->execute([$mapas['productos'][(string)$p['id']],
+                            $mapas['sucursales'][(string)$sucExt], num($existencia)]);
+        }
+    }
+    // Configuración y todo lo que no es colección (emisor, negocio, folios,
+    // categorías, marcas y claves futuras) se conserva tal cual.
+    $config = $estado;
+    foreach (array_keys($mapa) as $coleccion) unset($config[$coleccion]);
+    $stmt = $pdo->prepare('INSERT INTO negocio_config (id, datos_json) VALUES (1, ?)
+        ON DUPLICATE KEY UPDATE datos_json = VALUES(datos_json),
+        version_registro = version_registro + 1');
+    $stmt->execute([json_encode($config, JSON_UNESCAPED_UNICODE)]);
+    // Secuencias de folios en servidor (siguiente folio por serie).
+    $secuencias = ['venta' => 'folioVenta', 'factura' => 'folioFactura',
+                   'cotizacion' => 'folioCotizacion',
+                   'devolucion' => 'folioDevolucion',
+                   'apartado' => 'folioApartado', 'corte' => 'folioCorte'];
+    $stmt = $pdo->prepare('INSERT INTO folios_secuencia (serie, siguiente) VALUES (?, ?)
+        ON DUPLICATE KEY UPDATE siguiente = GREATEST(siguiente, VALUES(siguiente))');
+    foreach ($secuencias as $serie => $clave) {
+        $stmt->execute([$serie, max(1, (int)num($estado[$clave] ?? 1))]);
+    }
+    // Claves de idempotencia declaradas en ventas/facturas.
+    $stmt = $pdo->prepare('INSERT IGNORE INTO idempotencia (clave, entidad, ext_id)
+                           VALUES (?, ?, ?)');
+    foreach (['ventas', 'facturas'] as $coleccion) {
+        foreach (($estado[$coleccion] ?? []) as $item) {
+            if (is_array($item) && !empty($item['idempotencyKey']) && isset($item['id'])) {
+                $stmt->execute([(string)$item['idempotencyKey'], $coleccion,
+                                (string)$item['id']]);
+            }
+        }
+    }
+}
+function leerEstadoNormalizado(PDO $pdo): ?array {
+    $stmt = $pdo->prepare('SELECT datos_json FROM negocio_config WHERE id = 1');
+    $stmt->execute();
+    $configJson = $stmt->fetchColumn();
+    if ($configJson === false || $configJson === null) return null;
+    $estado = json_decode((string)$configJson, true);
+    if (!is_array($estado)) return null;
+    foreach (mapaColecciones() as $coleccion => $tabla) {
+        $items = [];
+        $stmt = $pdo->query('SELECT datos_json FROM ' . $tabla .
+                            ' WHERE datos_json IS NOT NULL ORDER BY posicion, id');
+        foreach ($stmt->fetchAll() as $fila) {
+            $item = json_decode((string)$fila['datos_json'], true);
+            if (is_array($item)) $items[] = $item;
+        }
+        $estado[$coleccion] = $items;
+    }
+    return $estado;
+}
+function migrarNormalizadoSiFalta(PDO $pdo, ?int $usuarioId): bool {
+    if (migracionRobustaActiva($pdo)) return true;
+    try {
+        asegurarTablasRobustas($pdo);
+        $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1');
+        $stmt->execute();
+        $fila = $stmt->fetch();
+        if (!$fila || $fila['datos'] === null) return false;
+        $estado = json_decode((string)$fila['datos'], true);
+        if (!is_array($estado)) return false;
+        asegurarSeguridad($pdo);
+        guardarRespaldo($pdo, (string)$fila['datos'], (int)$fila['version'],
+                        'antes_de_migracion_normalizada', $usuarioId);
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1 FOR UPDATE');
+        $stmt->execute();
+        $fila = $stmt->fetch();
+        $estado = json_decode((string)$fila['datos'], true);
+        sincronizarNormalizado($pdo, $estado);
+        $reconstruido = leerEstadoNormalizado($pdo);
+        // Verificación: mismo contenido canónico antes de dar por buena la
+        // migración. Si no cuadra, se revierte todo y se sigue como hoy.
+        if ($reconstruido === null
+            || hash('sha256', canonico($estado)) !== hash('sha256', canonico($reconstruido))) {
+            $pdo->rollBack();
+            auditar($pdo, $usuarioId, 'migracion_normalizada_fallo', 'sistema',
+                    ['motivo' => 'verificacion']);
+            return false;
+        }
+        $conteos = [];
+        foreach (mapaColecciones() as $coleccion => $tabla) {
+            $conteos[$coleccion] = count($estado[$coleccion] ?? []);
+        }
+        $stmt = $pdo->prepare(
+            "INSERT INTO migraciones_sistema (nombre, detalle) VALUES ('normalizado_v1', ?)
+             ON DUPLICATE KEY UPDATE detalle = VALUES(detalle)");
+        $stmt->execute([json_encode(['conteos' => $conteos,
+            'versionEstado' => (int)$fila['version']], JSON_UNESCAPED_UNICODE)]);
+        $pdo->commit();
+        auditar($pdo, $usuarioId, 'migracion_normalizada', 'sistema',
+                ['conteos' => $conteos]);
+        return true;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        auditar($pdo, $usuarioId, 'migracion_normalizada_fallo', 'sistema',
+                ['motivo' => 'error']);
+        return false;
+    }
+}
+// Aplica un cambio de estado completo con transacción: espejo histórico +
+// tablas normalizadas + respaldo + auditoría. Devuelve la nueva versión.
+function guardarEstadoTransaccional(PDO $pdo, array $nuevo, int $versionCliente,
+                                   array $usuario, string $motivo): int {
+    asegurarSeguridad($pdo);
+    $robusta = migracionRobustaActiva($pdo);
+    if ($robusta) asegurarTablasRobustas($pdo);
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1 FOR UPDATE');
+        $stmt->execute();
+        $actual = $stmt->fetch();
+        $versionActual = (int)($actual['version'] ?? 0);
+        if ($versionCliente !== $versionActual) {
+            $pdo->rollBack();
+            errorJson('Otra pantalla guardó cambios. Se recargarán los datos más recientes.', 409);
+        }
+        $estadoActual = $actual && $actual['datos'] !== null
+            ? json_decode((string)$actual['datos'], true) : null;
+        if (is_array($estadoActual)) {
+            if (!esAdmin($usuario)) $nuevo = restaurarCostos($estadoActual, $nuevo);
+            validarPermisosEstado($estadoActual, $nuevo, $usuario);
+        } elseif (!esAdmin($usuario)) {
+            $pdo->rollBack();
+            errorJson('Un administrador debe cargar los datos iniciales.', 403);
+        }
+        guardarRespaldo($pdo, $actual['datos'] ?? null, $versionActual,
+                        'automatico', (int)$usuario['id']);
+        $nueva = $versionActual + 1;
+        $stmt = $pdo->prepare(
+            'UPDATE estado_app SET datos = ?, version = ?, actualizado_por = ? WHERE id = 1');
+        $stmt->execute([json_encode($nuevo, JSON_UNESCAPED_UNICODE),
+                        $nueva, (int)$usuario['id']]);
+        if ($robusta) sincronizarNormalizado($pdo, $nuevo);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    auditar($pdo, (int)$usuario['id'], $motivo, 'estado', [
+        'version' => $nueva,
+        'ventas' => count($nuevo['ventas'] ?? []),
+        'facturas' => count($nuevo['facturas'] ?? []),
+    ]);
+    return $nueva;
+}
+function estadoActualServidor(PDO $pdo): array {
+    $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1');
+    $stmt->execute();
+    $fila = $stmt->fetch();
+    $version = $fila ? (int)$fila['version'] : 0;
+    if (migracionRobustaActiva($pdo)) {
+        try {
+            asegurarTablasRobustas($pdo);
+            $estado = leerEstadoNormalizado($pdo);
+            if (is_array($estado)) return [$estado, $version];
+        } catch (Throwable $e) { /* respaldo histórico abajo */ }
+    }
+    $estado = $fila && $fila['datos'] !== null
+        ? json_decode((string)$fila['datos'], true) : null;
+    return [is_array($estado) ? $estado : null, $version];
 }
 
 // ---------- Facturama (sandbox por defecto) ----------
@@ -1189,16 +1801,12 @@ try {
             $u = exigirSesion();
             if (!tablasListas($pdo)) instalar($pdo);
             if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-                $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1');
-                $stmt->execute();
-                $fila = $stmt->fetch();
-                $estado = $fila && $fila['datos'] !== null ? json_decode($fila['datos'], true) : null;
+                // Migración automática verificada la primera vez; si falla,
+                // se sigue leyendo el estado histórico sin perder nada.
+                migrarNormalizadoSiFalta($pdo, (int)$u['id']);
+                [$estado, $version] = estadoActualServidor($pdo);
                 if (is_array($estado) && !esAdmin($u)) $estado = ocultarCostos($estado);
-                responder([
-                    'ok' => true,
-                    'datos' => $estado,
-                    'version' => $fila ? (int)$fila['version'] : 0,
-                ]);
+                responder(['ok' => true, 'datos' => $estado, 'version' => $version]);
             }
             if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 exigirCsrf();
@@ -1207,64 +1815,222 @@ try {
                 $in['datos'] = quitarSecretosEstado($in['datos']);
                 validarDatos($in['datos']);
                 validarTamanos($in['datos']);
-                asegurarSeguridad($pdo);
-                $versionCliente = (int)($in['version'] ?? -1);
-                $pdo->beginTransaction();
-                $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1 FOR UPDATE');
-                $stmt->execute();
-                $filaActual = $stmt->fetch();
-                $versionActual = (int)($filaActual['version'] ?? 0);
-                if ($versionCliente !== $versionActual) {
-                    $pdo->rollBack();
-                    errorJson('Otra pantalla guardó cambios. Se recargarán los datos más recientes.', 409);
-                }
-                $estadoActual = $filaActual && $filaActual['datos'] !== null
-                    ? json_decode($filaActual['datos'], true) : null;
-                if (is_array($estadoActual)) {
-                    if (!esAdmin($u)) $in['datos'] = restaurarCostos($estadoActual, $in['datos']);
-                    validarPermisosEstado($estadoActual, $in['datos'], $u);
-                } elseif (!esAdmin($u)) {
-                    $pdo->rollBack();
-                    errorJson('Un administrador debe cargar los datos iniciales.', 403);
-                }
-                // Respaldo automático del estado anterior (últimos 20).
-                guardarRespaldo($pdo, $filaActual['datos'] ?? null, $versionActual,
-                                'automatico', (int)$u['id']);
-                $nueva = $versionActual + 1;
-                $stmt = $pdo->prepare(
-                    'UPDATE estado_app SET datos = ?, version = ?, actualizado_por = ? WHERE id = 1'
-                );
-                $stmt->execute([
-                    json_encode($in['datos'], JSON_UNESCAPED_UNICODE),
-                    $nueva, (int)$u['id'],
-                ]);
-                $pdo->commit();
-                auditar($pdo, (int)$u['id'], 'guardar', 'estado_app', [
-                    'version' => $nueva,
-                    'ventas' => count($in['datos']['ventas']),
-                    'facturas' => count($in['datos']['facturas']),
-                ]);
+                migrarNormalizadoSiFalta($pdo, (int)$u['id']);
+                $nueva = guardarEstadoTransaccional(
+                    $pdo, $in['datos'], (int)($in['version'] ?? -1), $u, 'guardar');
                 responder(['ok' => true, 'version' => $nueva]);
             }
             errorJson('Método no permitido.', 405);
         }
 
+        case 'entidades_guardar': {
+            // Guardado por entidad: el frontend manda solo lo que cambió
+            // (ventas, facturas, catálogos, caja...). Se aplica sobre el
+            // estado del servidor con permisos por rol y se persiste en
+            // transacción a las tablas normalizadas.
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirSesion();
+            exigirCsrf();
+            $in = cuerpoJson();
+            $ops = $in['ops'] ?? null;
+            if (!is_array($ops) || count($ops) > 500) errorJson('Cambios no válidos.', 413);
+            migrarNormalizadoSiFalta($pdo, (int)$u['id']);
+            [$estado, $version] = estadoActualServidor($pdo);
+            if (!is_array($estado)) errorJson('Aún no hay datos cargados.', 409);
+            if ((int)($in['version'] ?? -1) !== $version) {
+                errorJson('Otra pantalla guardó cambios. Se recargarán los datos más recientes.', 409);
+            }
+            $mapa = mapaColecciones();
+            foreach ($ops as $op) {
+                if (!is_array($op)) errorJson('Cambio no válido.');
+                $entidad = (string)($op['entidad'] ?? '');
+                if ($entidad === '_config') {
+                    if (!isset($op['item']) || !is_array($op['item'])) {
+                        errorJson('Configuración no válida.');
+                    }
+                    foreach ($op['item'] as $clave => $valor) {
+                        if (!isset($mapa[$clave])) $estado[$clave] = $valor;
+                    }
+                    continue;
+                }
+                if (!isset($mapa[$entidad])) errorJson('Entidad no válida.');
+                $id = (string)($op['id'] ?? '');
+                if ($id === '' || strlen($id) > 80) errorJson('Registro no válido.');
+                $lista = is_array($estado[$entidad] ?? null) ? $estado[$entidad] : [];
+                $indice = null;
+                foreach ($lista as $i => $item) {
+                    if (is_array($item) && (string)($item['id'] ?? '') === $id) {
+                        $indice = $i; break;
+                    }
+                }
+                if (($op['item'] ?? null) === null) {
+                    if ($indice !== null) array_splice($lista, $indice, 1);
+                } else {
+                    if (!is_array($op['item'])
+                        || (string)($op['item']['id'] ?? '') !== $id) {
+                        errorJson('Registro no válido.');
+                    }
+                    $item = quitarSecretosEstado($op['item']);
+                    // Idempotencia: misma clave, otro id = ya se creó; no duplicar.
+                    if (in_array($entidad, ['ventas', 'facturas'], true)
+                        && !empty($item['idempotencyKey'])) {
+                        foreach ($lista as $existente) {
+                            if (is_array($existente)
+                                && ($existente['idempotencyKey'] ?? '') === $item['idempotencyKey']
+                                && (string)($existente['id'] ?? '') !== $id) {
+                                errorJson('Esa operación ya se guardó. Se recargarán los datos.', 409);
+                            }
+                        }
+                    }
+                    if ($indice === null) $lista[] = $item;
+                    else $lista[$indice] = $item;
+                }
+                $estado[$entidad] = array_values($lista);
+            }
+            $estado = quitarSecretosEstado($estado);
+            validarDatos($estado);
+            validarTamanos($estado);
+            $nueva = guardarEstadoTransaccional($pdo, $estado, $version, $u,
+                                                'guardar_entidades');
+            responder(['ok' => true, 'version' => $nueva, 'ops' => count($ops)]);
+        }
+
+        case 'venta_crear':
+        case 'factura_crear':
+        case 'abono_crear': {
+            // Operaciones atómicas con idempotencia: doble toque o reintento
+            // con la misma clave devuelve lo ya creado, sin duplicar.
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirSesion();
+            exigirCsrf();
+            $in = cuerpoJson();
+            $coleccion = $accion === 'venta_crear' ? 'ventas'
+                : ($accion === 'factura_crear' ? 'facturas' : 'abonos');
+            $item = $in['item'] ?? null;
+            if (!is_array($item)) errorJson('Falta el registro.');
+            $claveIdem = (string)($in['idempotencyKey']
+                ?? ($item['idempotencyKey'] ?? ''));
+            migrarNormalizadoSiFalta($pdo, (int)$u['id']);
+            [$estado, $version] = estadoActualServidor($pdo);
+            if (!is_array($estado)) errorJson('Aún no hay datos cargados.', 409);
+            if ($claveIdem !== '') {
+                foreach (($estado[$coleccion] ?? []) as $existente) {
+                    if (is_array($existente)
+                        && ($existente['idempotencyKey'] ?? '') === $claveIdem) {
+                        responder(['ok' => true, 'yaExistia' => true,
+                                   'item' => $existente, 'version' => $version]);
+                    }
+                }
+                $item['idempotencyKey'] = $claveIdem;
+            }
+            if (empty($item['id'])) $item['id'] = bin2hex(random_bytes(8));
+            // Folio generado en servidor si no viene (serie por sucursal).
+            $contadores = ['ventas' => ['folioVenta', 'V-'],
+                           'facturas' => ['folioFactura', 'F-']];
+            if (isset($contadores[$coleccion]) && empty($item['folio'])) {
+                [$claveContador, $prefijo] = $contadores[$coleccion];
+                $siguiente = max(1, (int)num($estado[$claveContador] ?? 1));
+                $item['folio'] = $prefijo . str_pad((string)$siguiente, 4, '0', STR_PAD_LEFT);
+                $estado[$claveContador] = $siguiente + 1;
+            }
+            if ($coleccion === 'ventas') {
+                if (empty($item['items']) || !is_array($item['items'])) {
+                    errorJson('La venta no tiene productos.');
+                }
+                if (num($item['total'] ?? 0) < 0) errorJson('Total no válido.');
+                // Descuento de stock atómico dentro de la misma transacción.
+                foreach ($item['items'] as $linea) {
+                    if (!is_array($linea)) continue;
+                    foreach ($estado['productos'] as $pi => $p) {
+                        if ((string)($p['id'] ?? '') !== (string)($linea['productoId'] ?? '')) continue;
+                        if (($p['tipo'] ?? '') !== 'producto'
+                            || !isset($p['stock']) || $p['stock'] === null) break;
+                        $sucId = (string)($item['sucursalId'] ?? '');
+                        $cantidad = num($linea['cantidad'] ?? 0);
+                        if ($sucId !== '' && isset($p['stockSucursales'][$sucId])) {
+                            $p['stockSucursales'][$sucId] = max(0,
+                                num($p['stockSucursales'][$sucId]) - $cantidad);
+                            $p['stock'] = array_sum(array_map('floatval',
+                                $p['stockSucursales']));
+                        } else {
+                            $p['stock'] = max(0, num($p['stock']) - $cantidad);
+                        }
+                        $estado['productos'][$pi] = $p;
+                        break;
+                    }
+                }
+            }
+            if ($coleccion === 'abonos' && num($item['monto'] ?? 0) <= 0) {
+                errorJson('El abono debe ser mayor a cero.');
+            }
+            $estado[$coleccion][] = quitarSecretosEstado($item);
+            validarDatos($estado);
+            $nueva = guardarEstadoTransaccional($pdo, $estado, $version, $u,
+                                                $accion);
+            responder(['ok' => true, 'item' => $item, 'version' => $nueva]);
+        }
+
+        case 'venta_cancelar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            $in = cuerpoJson();
+            $id = (string)($in['id'] ?? '');
+            migrarNormalizadoSiFalta($pdo, (int)$u['id']);
+            [$estado, $version] = estadoActualServidor($pdo);
+            if (!is_array($estado)) errorJson('Aún no hay datos cargados.', 409);
+            $encontrada = false;
+            foreach ($estado['ventas'] as $i => $v) {
+                if ((string)($v['id'] ?? '') !== $id) continue;
+                if (($v['estado'] ?? '') === 'cancelada') {
+                    responder(['ok' => true, 'yaExistia' => true, 'version' => $version]);
+                }
+                // Reversa de stock en la misma transacción.
+                foreach (($v['items'] ?? []) as $linea) {
+                    if (!is_array($linea)) continue;
+                    foreach ($estado['productos'] as $pi => $p) {
+                        if ((string)($p['id'] ?? '') !== (string)($linea['productoId'] ?? '')) continue;
+                        if (($p['tipo'] ?? '') !== 'producto'
+                            || !isset($p['stock']) || $p['stock'] === null) break;
+                        $sucId = (string)($v['sucursalId'] ?? '');
+                        $cantidad = num($linea['cantidad'] ?? 0);
+                        if ($sucId !== '' && isset($p['stockSucursales'][$sucId])) {
+                            $p['stockSucursales'][$sucId] =
+                                num($p['stockSucursales'][$sucId]) + $cantidad;
+                            $p['stock'] = array_sum(array_map('floatval',
+                                $p['stockSucursales']));
+                        } else {
+                            $p['stock'] = num($p['stock']) + $cantidad;
+                        }
+                        $estado['productos'][$pi] = $p;
+                        break;
+                    }
+                }
+                $v['estado'] = 'cancelada';
+                $v['motivoCancelacion'] = txt($in['motivo'] ?? null, 120);
+                $estado['ventas'][$i] = $v;
+                $encontrada = true;
+                break;
+            }
+            if (!$encontrada) errorJson('Venta no encontrada.', 404);
+            $nueva = guardarEstadoTransaccional($pdo, $estado, $version, $u,
+                                                'venta_cancelar');
+            responder(['ok' => true, 'version' => $nueva]);
+        }
+
         case 'entidad': {
-            // Lectura por entidad desde el estado sincronizado.
+            // Lectura por entidad desde las tablas normalizadas.
             $u = exigirSesion();
             $nombre = (string)($_GET['nombre'] ?? '');
-            $permitidas = ['sucursales','clientes','productos','cuentas','ventas',
-                           'facturas','abonos','cotizaciones','devoluciones',
-                           'cortes','movimientosCaja','kardex','apartados','vendedores'];
+            $permitidas = array_merge(array_keys(mapaColecciones()),
+                                      ['categorias', 'marcas']);
             if (!in_array($nombre, $permitidas, true)) errorJson('Entidad no válida.');
-            $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1');
-            $stmt->execute();
-            $fila = $stmt->fetch();
-            $estado = $fila && $fila['datos'] !== null ? json_decode($fila['datos'], true) : null;
+            migrarNormalizadoSiFalta($pdo, (int)$u['id']);
+            [$estado, $version] = estadoActualServidor($pdo);
             if (is_array($estado) && !esAdmin($u)) $estado = ocultarCostos($estado);
             responder(['ok' => true, 'entidad' => $nombre,
                        'items' => $estado[$nombre] ?? [],
-                       'version' => $fila ? (int)$fila['version'] : 0]);
+                       'version' => $version]);
         }
 
         case 'facturama_estado': {
@@ -1507,6 +2273,7 @@ try {
                 errorJson('Confirma la restauración: reemplaza los datos actuales.', 422);
             }
             $id = (int)($in['id'] ?? 0);
+            if (migracionRobustaActiva($pdo)) asegurarTablasRobustas($pdo);
             $pdo->beginTransaction();
             $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1 FOR UPDATE');
             $stmt->execute();
@@ -1522,6 +2289,10 @@ try {
                 'UPDATE estado_app SET datos = ?, version = ?, actualizado_por = ? WHERE id = 1'
             );
             $stmt->execute([$respaldo['datos'], $nueva, (int)$u['id']]);
+            if (migracionRobustaActiva($pdo)) {
+                $restaurado = json_decode((string)$respaldo['datos'], true);
+                if (is_array($restaurado)) sincronizarNormalizado($pdo, $restaurado);
+            }
             $pdo->commit();
             auditar($pdo, (int)$u['id'], 'respaldo_restaurar', 'estado_app',
                     ['respaldoId' => $id, 'version' => $nueva]);
@@ -1564,6 +2335,7 @@ try {
                 'emisor' => ['razonSocial' => 'ESTEBAN', 'rfc' => '',
                              'regimen' => '616', 'cp' => ''],
             ];
+            if (migracionRobustaActiva($pdo)) asegurarTablasRobustas($pdo);
             $pdo->beginTransaction();
             $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1 FOR UPDATE');
             $stmt->execute();
@@ -1577,6 +2349,10 @@ try {
             );
             // Los usuarios NO se tocan: el administrador conserva su acceso.
             $stmt->execute([json_encode($vacio, JSON_UNESCAPED_UNICODE), $nueva, (int)$u['id']]);
+            if (migracionRobustaActiva($pdo)) {
+                sincronizarNormalizado($pdo, $vacio);
+                $pdo->exec('DELETE FROM idempotencia');
+            }
             $pdo->commit();
             auditar($pdo, (int)$u['id'], 'borrar_todo', 'estado_app', ['version' => $nueva]);
             responder(['ok' => true, 'version' => $nueva, 'datos' => $vacio]);

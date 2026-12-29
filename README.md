@@ -147,9 +147,9 @@ Esteban, cambiando `facturama_modo` a `'produccion'` en config.php.
   timbrado que un cliente viejo mande dentro del estado antes de
   guardarlo.
 - **Pendiente honesto:** pasar el repo a privado, CSP con nonces
-  (mover el JS a archivo aparte), endpoints por entidad (hoy el estado
-  se sincroniza completo con control por comparación), stock por
-  sucursal y prueba en vivo con la base real.
+  (mover el JS a archivo aparte) y prueba en vivo con la base real.
+  Endpoints por entidad y stock por sucursal ya quedaron (ver
+  «Base robusta tipo banco» abajo).
 - **Borrar todo / editar y eliminar:** en Ajustes, zona de peligro solo
   admin «🗑️ Borrar todos los datos» con doble confirmación (escribir
   BORRAR + confirmar), respaldo automático previo restaurable y auditoría;
@@ -174,3 +174,48 @@ térmico 58/80 mm, configuración del negocio, guía rápida y **app
 instalable** (`manifest.webmanifest`, `icono.svg`, `sw.js`; el service
 worker nunca cachea `api.php`). El paso Cobrar se ve de una, sin scroll.
 CRM, Pedidos y Rutas son de otro sistema y no están incluidos.
+
+## Base robusta tipo banco (2026-12-28)
+Las **tablas normalizadas son la fuente de verdad**: sucursales, clientes,
+productos, cuentas, vendedores, ventas + `venta_detalle`, facturas +
+`factura_detalle`, abonos, cotizaciones/devoluciones/apartados + detalle,
+cortes, `caja_movimientos`, kardex, `stock_sucursal`, `negocio_config`,
+`folios_secuencia`, `idempotencia`, usuarios/roles/2FA, auditoría con
+cadena de hashes y respaldos. Cada registro lleva columnas tipadas con
+índices, llaves foráneas donde aplica, `ext_id` único (id de la interfaz),
+`datos_json` con el objeto completo fiel, `posicion` y `version_registro`.
+`estado_app` queda como **espejo histórico y respaldo para reversa**; la
+lectura normal sale de las tablas.
+
+- **Migración automática y segura:** al primer acceso con sesión, si hay
+  estado anterior, se respalda, se descompone en tablas dentro de una
+  transacción y se verifica que lo reconstruido sea idéntico (hash del
+  contenido canónico). Si algo no cuadra, se revierte todo, se registra en
+  auditoría y el sistema sigue como antes, sin perder datos.
+- **Guardado por entidad:** el frontend manda solo lo que cambió
+  (`entidades_guardar`) con versión optimista; el servidor valida permisos
+  por rol, aplica sobre su estado y persiste espejo + tablas en una sola
+  transacción. Operaciones atómicas con idempotencia: `venta_crear`
+  (descuento de stock en la misma transacción), `factura_crear`,
+  `abono_crear` y `venta_cancelar` (solo admin, reversa de stock). Doble
+  toque o reintento con la misma clave no duplica. Folio único por
+  serie+sucursal y secuencias de folios en servidor.
+- **Sin conexión:** lo vendido queda guardado en el equipo, se avisa en
+  lenguaje claro y se reintenta solo al volver la conexión.
+- **Auditoría inmutable razonable:** cada registro amarra el hash del
+  anterior; alterar el histórico rompe la cadena.
+- **Pendiente honesto:** CSP sin `unsafe-inline` exige mover el JS a
+  archivo y quitar los `onclick` inline (siguiente etapa, no se hizo para
+  no romper la interfaz); repo privado; prueba en vivo de la migración
+  con la base real de Hostinger antes de entregar a Esteban.
+
+### Plan de despliegue y prueba en vivo
+1. Respaldar la base en Hostinger antes de desplegar.
+2. Desplegar y entrar como admin: la migración corre sola; revisar en
+   Ajustes → Auditoría el registro `migracion_normalizada` con conteos.
+3. Vender (venta rápida), facturar, recargar y confirmar que todo sigue.
+4. Crear/editar cliente, producto y sucursal; cancelar una venta de
+   prueba; abonar a un crédito; corte de caja.
+5. Entrar como cajero y confirmar que no ve costos ni puede cancelar.
+6. Si algo falla: el espejo `estado_app` y los respaldos permiten
+   restaurar desde Ajustes → Respaldos; la migración fallida no borra nada.

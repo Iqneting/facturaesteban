@@ -2281,7 +2281,7 @@ function realizarVenta(){
   }
   const cuenta=cuentaDe(pago.cuentaId);
   const venta={
-    id:uid(),folio:"V-"+String(datos.folioVenta++).padStart(4,"0"),
+    id:uid(),idempotencyKey:uid()+uid(),folio:"V-"+String(datos.folioVenta++).padStart(4,"0"),
     fecha:hoy(),creada:Date.now(),
     clienteId:pos.clienteId,clienteNombre:cliente?cliente.nombre:"",
     vendedor:pago.vendedor.trim(),
@@ -2685,7 +2685,7 @@ function crearFacturaPublico(v){
   if(!v||v.facturada)return facturaDe(v&&v.facturaId)||null;
   const forma=FORMAS_PAGO.find(([nombre])=>nombre===v.formaPago)||["Por definir","99"];
   const factura={
-    id:uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
+    id:uid(),idempotencyKey:uid()+uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
     ventaId:v.id,ventaFolio:v.folio,fecha:hoy(),creada:Date.now(),
     estado:"timbrada",demo:true,tipoReceptor:"Nacional",publico:true,
     receptor:{razonSocial:"PÚBLICO EN GENERAL",rfc:"XAXX010101000",email:"",
@@ -2741,7 +2741,7 @@ function generarFactura(){
   }
   const forma=FORMAS_PAGO.find(([nombre])=>nombre===v.formaPago)||["Por definir","99"];
   const factura={
-    id:uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
+    id:uid(),idempotencyKey:uid()+uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
     ventaId:v.id,ventaFolio:v.folio,fecha:hoy(),creada:Date.now(),
     estado:"timbrada",demo:true,
     tipoReceptor:f.tipoReceptor,publico:f.publico,receptor,
@@ -3347,7 +3347,7 @@ function guardarCotizacion(){
       sucursalEmoji:sucursal?sucursal.emoji||"🏪":"🏪",items,subtotal:t.subtotal,iva:t.iva,total:t.total});
     guardar();pos=nuevoPos();carritoAbierto=false;pintarTodo();ir("cotizaciones");return;
   }
-  datos.cotizaciones.push({id:uid(),folio:"C-"+String(datos.folioCotizacion++).padStart(4,"0"),
+  datos.cotizaciones.push({id:uid(),idempotencyKey:uid()+uid(),folio:"C-"+String(datos.folioCotizacion++).padStart(4,"0"),
     fecha:hoy(),creada:Date.now(),estado:"abierta",
     clienteId:pos.clienteId,clienteNombre:cliente?cliente.nombre:"",
     sucursalId:sucursal?sucursal.id:null,sucursalNombre:sucursal?sucursal.nombre:"Matriz",
@@ -3476,7 +3476,7 @@ function guardarDevolucion(){
     const p=productoDe(it.productoId);
     moverStock([it],v.sucursalId,1,"Devolución",v.folio);
   });
-  datos.devoluciones.push({id:uid(),folio:"D-"+String(datos.folioDevolucion++).padStart(4,"0"),
+  datos.devoluciones.push({id:uid(),idempotencyKey:uid()+uid(),folio:"D-"+String(datos.folioDevolucion++).padStart(4,"0"),
     ventaId:v.id,ventaFolio:v.folio,fecha:hoy(),creada:Date.now(),items,monto,
     motivo:devEstado.motivo,sucursalId:v.sucursalId||null,
     sucursalNombre:nombreSucursalVenta(v),sucursalEmoji:emojiSucursalVenta(v)});
@@ -3655,7 +3655,7 @@ async function escanearCodigo(){
 /* ===== Backend MariaDB (api.php) con respaldo DEMO local =====
    Si hay config + conexión en Hostinger, pide login y guarda en MariaDB.
    Si no, sigue en localStorage etiquetado DEMO, sin romperse. */
-let backend={activo:false,usuario:null,csrf:"",version:0,sincronizando:false,pendiente:false,temporizador:null,
+let backend={activo:false,usuario:null,csrf:"",version:0,sincronizando:false,pendiente:false,temporizador:null,ultimo:null,reintento:null,
   facturama:{configurado:false,modo:"sandbox",cargado:false}};
 let loginEstado={nombre:"",correo:"",clave:"",codigo:"",crearAdmin:false};
 function pintarSync(texto,clase){
@@ -3702,6 +3702,7 @@ async function cargarDesdeBackend(){
     backend.version=r.version||0;
     if(r.datos&&Array.isArray(r.datos.ventas)){
       datos=normalizarDatos(r.datos);
+      backend.ultimo=JSON.parse(JSON.stringify(datos));
       localStorage.setItem(CLAVE,JSON.stringify(datos));
       aplicarRolUI();
       pintarTodo();
@@ -3723,13 +3724,59 @@ function programarSync(){
   clearTimeout(backend.temporizador);
   backend.temporizador=setTimeout(sincronizarAhora,600);
 }
+
+/* Guardado por entidad: solo viaja lo que cambió (ventas, facturas,
+   catálogos, caja...), con la versión para no pisar otra pantalla. */
+const COLECCIONES_SYNC=["sucursales","clientes","productos","cuentas","vendedores",
+  "ventas","facturas","abonos","cotizaciones","devoluciones","apartados",
+  "cortes","movimientosCaja","kardex"];
+function cambiosPorEntidad(antes,despues){
+  const ops=[];
+  COLECCIONES_SYNC.forEach(col=>{
+    const mapaAntes=new Map((antes[col]||[]).map(x=>[String(x.id),x]));
+    const mapaDespues=new Map((despues[col]||[]).map(x=>[String(x.id),x]));
+    mapaDespues.forEach((item,id)=>{
+      if(!mapaAntes.has(id)||JSON.stringify(mapaAntes.get(id))!==JSON.stringify(item))
+        ops.push({entidad:col,id:id,item:item});
+    });
+    mapaAntes.forEach((item,id)=>{
+      if(!mapaDespues.has(id))ops.push({entidad:col,id:id,item:null});
+    });
+  });
+  const configAntes={},configDespues={};
+  Object.keys(antes).forEach(k=>{if(!COLECCIONES_SYNC.includes(k))configAntes[k]=antes[k];});
+  Object.keys(despues).forEach(k=>{if(!COLECCIONES_SYNC.includes(k))configDespues[k]=despues[k];});
+  if(JSON.stringify(configAntes)!==JSON.stringify(configDespues))
+    ops.push({entidad:"_config",id:"_config",item:configDespues});
+  return ops;
+}
+function programarReintentoSync(){
+  try{localStorage.setItem("factura-sync-pendiente","1");}catch(e){}
+  clearTimeout(backend.reintento);
+  backend.reintento=setTimeout(()=>{if(backend.usuario)sincronizarAhora();},15000);
+}
+window.addEventListener("online",()=>{if(backend.usuario)sincronizarAhora();});
 async function sincronizarAhora(){
   if(!backend.activo||!backend.usuario)return;
   if(backend.sincronizando){backend.pendiente=true;return;}
   backend.sincronizando=true;
   try{
-    const r=await api("datos",{method:"POST",body:{datos:datos,version:backend.version}});
+    let r;
+    const ops=backend.ultimo?cambiosPorEntidad(backend.ultimo,datos):null;
+    if(ops&&ops.length===0){
+      pintarSync("☁️ Guardado","ok");
+      backend.sincronizando=false;
+      return;
+    }
+    if(ops&&ops.length<=450){
+      r=await api("entidades_guardar",{method:"POST",
+        body:{ops:ops,version:backend.version}});
+    }else{
+      r=await api("datos",{method:"POST",body:{datos:datos,version:backend.version}});
+    }
     backend.version=r.version;
+    backend.ultimo=JSON.parse(JSON.stringify(datos));
+    try{localStorage.removeItem("factura-sync-pendiente");}catch(e){}
     pintarSync("☁️ Guardado","ok");
   }catch(e){
     if(e&&e.status===409){
@@ -3748,7 +3795,10 @@ async function sincronizarAhora(){
       backend.usuario=null;pintarSync("🔐 Inicia sesión");
       abrirLogin(false);
     }else{
+      // Sin conexión: nada se pierde; queda guardado en el equipo y se
+      // reintenta solo al volver la conexión (con idempotencia).
       pintarSync("⚠️ Sin conexión, se guarda al volver","aviso");
+      programarReintentoSync();
     }
   }
   backend.sincronizando=false;
@@ -4128,7 +4178,7 @@ async function borrarTodo(){
   try{
     if(backend.activo&&backend.usuario){
       const r=await api("borrar_todo",{method:"POST",body:{confirmacion:"BORRAR"}});
-      datos=normalizarDatos(r.datos);backend.version=r.version;
+      datos=normalizarDatos(r.datos);backend.version=r.version;backend.ultimo=JSON.parse(JSON.stringify(datos));
     }else{
       datos=normalizarDatos({ventas:[]});
     }
@@ -4603,7 +4653,7 @@ function abrirCorte(){
 function guardarCorte(){
   const suc=sucursalActual();const r=resumenCaja(hoy(),suc?suc.id:null);
   const contado=r2(cajaEstado.contado);
-  const corte={id:uid(),folio:"CORTE-"+String(datos.folioCorte++).padStart(4,"0"),
+  const corte={id:uid(),idempotencyKey:uid()+uid(),folio:"CORTE-"+String(datos.folioCorte++).padStart(4,"0"),
     fecha:hoy(),creada:Date.now(),sucursalId:suc?suc.id:null,
     sucursalNombre:suc?suc.nombre:"Matriz",fondo:r.fondo,efectivo:r.efectivo,
     abonosEfectivo:r.abonosEfectivo,ingresos:r.ingresos,gastos:r.gastos,retiros:r.retiros,
@@ -4793,7 +4843,7 @@ function confirmarApartado(){
       `<div class="aviso">El anticipo no puede pasar del total ${dinero(t.total)}.</div>`;return;
   }
   const suc=sucursalActual();
-  const apartado={id:uid(),folio:"AP-"+String(datos.folioApartado++).padStart(4,"0"),
+  const apartado={id:uid(),idempotencyKey:uid()+uid(),folio:"AP-"+String(datos.folioApartado++).padStart(4,"0"),
     fecha:hoy(),creada:Date.now(),estado:"apartado",clienteId:cliente.id,
     clienteNombre:cliente.nombre,sucursalId:suc?suc.id:null,
     sucursalNombre:suc?suc.nombre:"Matriz",items,subtotal:t.subtotal,iva:t.iva,total:t.total,
@@ -4928,7 +4978,7 @@ function serieSucursal(sucursalId){
 }
 function crearDocumentoFiscal(tipo,base){
   const factura=Object.assign({
-    id:uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
+    id:uid(),idempotencyKey:uid()+uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
     fecha:hoy(),creada:Date.now(),estado:"timbrada",demo:true,tipoDocumento:tipo,
     emisor:{...datos.emisor},uuid:"DEMO-"+uid().toUpperCase()+"-"+uid().toUpperCase(),
     formaPago:"Por definir",formaPagoSat:"99",metodoPago:"PUE",notas:"",folioSustituido:""
