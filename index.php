@@ -1098,7 +1098,6 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
       <h1>Facturación · Esteban</h1>
       <div class="sub">Toca, cobra y factura. Así de fácil.</div>
     </div>
-    <div class="badge" id="badgePrueba">🧪 Modo prueba · aún no timbra ante el SAT</div>
     <span class="badge-sync" id="estadoSync">💾 Guardado en este equipo</span>
     <button class="btn-salir" id="btnEntrar" style="display:none" onclick="abrirLogin(loginEstado.crearAdmin)">🔐 Entrar</button>
     <button class="btn-salir" id="btnSalir" style="display:none" onclick="salirBackend()">👤 Salir</button>
@@ -3486,8 +3485,6 @@ async function cargarFacturamaEstado(){
   try{
     const r=await api("facturama_estado");
     backend.facturama={configurado:!!r.configurado,modo:r.modo||"sandbox",cargado:true};
-    const badge=document.getElementById("badgePrueba");
-    if(badge)badge.style.display=(backend.facturama.configurado&&backend.facturama.modo==="produccion")?"none":"";
   }catch(e){backend.facturama={configurado:false,modo:"sandbox",cargado:true};}
 }
 function tarjetaFacturama(){

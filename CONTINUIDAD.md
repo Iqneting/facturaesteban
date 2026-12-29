@@ -470,3 +470,6 @@ fuera de `public_html` creándose en paralelo, formato
   Aplicar/Limpiar. Mismo criterio en Facturas (sucursal tras Filtros);
   Catálogo ya era una fila. Pruebas: node --check OK, gradient=0,
   onclick completos. No subido a GitHub.
+- Etiqueta «🧪 Modo prueba · aún no timbra ante el SAT» retirada del
+  encabezado a petición de Guillermo; la factura y el botón de timbrar
+  siguen indicando modo prueba/sin validez. node --check OK, gradient=0.
