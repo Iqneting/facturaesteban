@@ -443,3 +443,7 @@ fuera de `public_html` creándose en paralelo, formato
   corte esperado $700, global agrupa y marca, nota relacionada, export
   CSV) OK. Sin PHP local: payloads nuevos y roles por verificar en
   servidor/navegador real tras desplegar. No subido a GitHub.
+- 2026-12-28: menú inferior tipo app también en PC como dock centrado
+  (máx. 560px, Vender central elevado, hover, activo igual que móvil,
+  se esconde tras modales; barra de cobro sobre el dock).
+  Pruebas: node --check OK, gradient=0. Falta verlo en navegador real.

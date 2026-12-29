@@ -845,6 +845,47 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     .nav-movil button:active{transform:scale(.94)}
     .nav-movil .nav-vender:active .ic{transform:scale(.93)}
   }
+  /* ===== Menú inferior también en PC: dock centrado elegante ===== */
+  @media(min-width:721px){
+    .app{padding-bottom:128px}
+    .nav-movil{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;
+      left:50%;right:auto;bottom:14px;transform:translateX(-50%);
+      width:min(560px,calc(100vw - 32px));z-index:40;
+      background:rgba(255,255,255,.92);backdrop-filter:blur(18px) saturate(1.5);
+      -webkit-backdrop-filter:blur(18px) saturate(1.5);
+      border:1px solid var(--borde);border-radius:26px;
+      box-shadow:0 22px 48px rgba(15,23,42,.18),0 4px 14px rgba(15,76,126,.10);
+      padding:7px 8px;overflow:visible}
+    body.modal-abierto .nav-movil{transform:translate(-50%,150%)}
+    .nav-movil button{position:relative;display:flex;flex-direction:column;align-items:center;
+      justify-content:center;gap:1px;min-height:58px;padding:5px 2px 8px;border-radius:19px;
+      background:transparent;color:#52677c;font-size:13px;font-weight:800;line-height:1.15;
+      box-shadow:none;transition:background .18s ease,color .18s ease,transform .18s ease}
+    .nav-movil .ic{display:block;font-size:23px;line-height:1.15;margin:0;
+      transition:transform .18s ease}
+    .nav-movil button:hover{background:#eef5fb;color:var(--azul-osc)}
+    .nav-movil button:hover .ic{transform:translateY(-2px)}
+    .nav-movil button:active{transform:scale(.95)}
+    .nav-movil button.activa{background:#e3eff8;color:var(--azul-osc);
+      box-shadow:inset 0 0 0 1.5px rgba(23,100,165,.28)}
+    .nav-movil button.activa::after{content:"";position:absolute;bottom:3px;left:50%;
+      width:6px;height:6px;border-radius:50%;background:var(--azul);transform:translateX(-50%)}
+    .nav-movil button.activa .tx{font-weight:900}
+    .nav-movil .nav-vender{color:#14714a;overflow:visible}
+    .nav-movil .nav-vender:hover{background:transparent;color:#14714a}
+    .nav-movil .nav-vender .ic{display:grid;place-items:center;width:56px;height:56px;
+      margin-top:-27px;border-radius:50%;background:var(--verde);color:#fff;font-size:27px;
+      border:4px solid #ffffff;box-shadow:0 12px 26px rgba(30,158,106,.42)}
+    .nav-movil .nav-vender:hover .ic{transform:translateY(-3px) scale(1.04)}
+    .nav-movil .nav-vender .tx{font-weight:900;font-size:13.5px}
+    .nav-movil .nav-vender.activa{background:transparent;box-shadow:none;color:#14714a}
+    .nav-movil .nav-vender.activa .ic{box-shadow:0 0 0 3px rgba(23,100,165,.55),
+      0 12px 26px rgba(30,158,106,.42)}
+    .nav-movil .nav-vender.activa::after{background:var(--verde)}
+    /* La barra de cobro vive sobre el dock, nada tapado */
+    .barra-cobro{bottom:104px}
+    #sec-vender.activa{padding-bottom:200px}
+  }
   @media(max-width:720px) and (prefers-reduced-motion:reduce){
     .nav-movil,body.modal-abierto .nav-movil{transition:none}
     button:active,.nav-movil button:active{transform:none}
