@@ -149,3 +149,24 @@ niño de 10 años pueda facturar». Se rediseñó solo la experiencia en
   #1764A5, verde sólido, blanco/gris claro, iconos planos). Sin cambios de
   lógica/textos/onclick. Probado: grep `gradient` = 0, `node --check` OK,
   sin `alert()`/`confirm()`/`<select>`. No subido a GitHub en este ajuste.
+- 2026-12-28: Guillermo pidió «mejores tarjetas iconos emojis y scroll»:
+  tarjeta POS con cabecera de color plano suave por categoría y emoji
+  gigante protagonista (56px), pills (tipo/categoría/stock con ⚠️ si
+  quedan ≤3/IVA incluido), precio enorme, Agregar grande, en carrito
+  anillo verde + cantidad grande −/+ y pop del emoji/badge al agregar.
+  Sistema de emoji automático `emojiDeNombre` por nombre→categoría→tipo
+  (comida 🌮🍔, bebida 🥤, ropa 👕, salud 💊, belleza 💄, mascotas 🐶,
+  casa 🏠, auto 🚗, tecnología 💻📱, servicio 🛠️, producto 📦, etc.);
+  si el nombre ya trae emoji se respeta. Emojis grandes también en
+  inicio, pasos 1-2-3 (🛒💵🧾), chips de categoría, avatares de
+  ventas/facturas/catálogo/clientes, estados vacíos y navegación.
+  Scroll premium: suave, interno elegante con barra delgada en rejilla
+  POS/listas/modales (momentum móvil, sin brinco de página), chips de
+  categoría/filtros con scroll horizontal y snap, sombra interna al
+  borde inferior y pill «👇 Desliza para ver más» si hay >6 productos.
+  Flujo principal sigue casi sin scroll y botones siempre visibles;
+  cero degradados (colores planos). Probado: `node --check` OK,
+  `emojiDeNombre` 23/23 casos en Node, grep `gradient` = 0, sin
+  `alert()`/`confirm()`/`<select>`, 94 `onclick` intactos, llaves CSS
+  balanceadas. No subido a GitHub en este ajuste; falta verificación en
+  vivo tras subir.

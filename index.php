@@ -540,6 +540,79 @@ header('X-Content-Type-Options: nosniff');
   @media (prefers-reduced-motion: reduce){
     .producto:hover,.opcion:hover,.grid .card:hover,.item:hover{transform:none}
   }
+
+  /* ===== Tarjetas ricas, emojis protagonistas y scroll premium ===== */
+  html{scroll-behavior:smooth}
+  .productos,.lista,.modal,.barra-cobro .detalle-carrito{
+    scroll-behavior:smooth;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;scrollbar-color:#b9d4e8 transparent}
+  .productos::-webkit-scrollbar,.lista::-webkit-scrollbar,.modal::-webkit-scrollbar,
+  .barra-cobro .detalle-carrito::-webkit-scrollbar{width:6px;height:6px}
+  .productos::-webkit-scrollbar-thumb,.lista::-webkit-scrollbar-thumb,
+  .modal::-webkit-scrollbar-thumb,.barra-cobro .detalle-carrito::-webkit-scrollbar-thumb{
+    background:#b9d4e8;border-radius:99px}
+  .productos::-webkit-scrollbar-track,.lista::-webkit-scrollbar-track,
+  .modal::-webkit-scrollbar-track{background:transparent}
+  .productos,.lista{box-shadow:inset 0 -18px 18px -18px rgba(23,100,165,.35);
+    border-radius:24px;scroll-padding-top:6px}
+  #ultimasVentas{box-shadow:none}
+  /* Chips que deslizan de lado con snap */
+  #chipsCategorias,#filtrosVenta,#filtrosFactura,#chipsCatalogo{
+    flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;padding:2px 2px 8px;
+    overscroll-behavior-x:contain}
+  #chipsCategorias::-webkit-scrollbar,#filtrosVenta::-webkit-scrollbar,
+  #filtrosFactura::-webkit-scrollbar,#chipsCatalogo::-webkit-scrollbar{display:none}
+  #chipsCategorias .chip,#filtrosVenta .chip,#filtrosFactura .chip,#chipsCatalogo .chip{
+    flex:0 0 auto;scroll-snap-align:start}
+  .pista-scroll{display:none;width:fit-content;margin:8px auto 0;background:#e3eff8;
+    color:var(--azul);font-weight:900;font-size:13px;border-radius:999px;padding:7px 14px;
+    border:1px solid rgba(23,100,165,.14);animation:flotar 2.2s ease-in-out infinite}
+  .pista-scroll.visible{display:block}
+
+  /* Tarjeta POS con cabecera de color plano y emoji gigante */
+  .producto{padding:0;overflow:hidden;min-height:196px}
+  .producto .cabecera-pos{position:relative;display:grid;place-items:center;
+    padding:20px 12px 14px;border-bottom:1px solid rgba(15,76,126,.07)}
+  .producto .emoji-pos{font-size:56px;line-height:1.1;display:block;
+    filter:drop-shadow(0 8px 12px rgba(15,23,42,.18))}
+  .producto .cuerpo-pos{padding:13px 15px 15px;display:flex;flex-direction:column;flex:1}
+  .producto .pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .producto .pill{background:#eef4f9;color:#4b6b84;border:1px solid rgba(23,100,165,.09);
+    border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:800}
+  .producto .pill.iva{background:#e2f4ea;color:#146c46;border-color:rgba(30,158,106,.16)}
+  .producto .pill.stock-bajo{background:#fff6e0;color:#8a5d10;border-color:rgba(183,121,31,.25)}
+  .producto .cant-grande{top:10px;right:10px;z-index:2}
+  @keyframes popEmoji{0%{transform:scale(1)}40%{transform:scale(1.35) rotate(-6deg)}
+    70%{transform:scale(.94)}100%{transform:scale(1)}}
+  .producto .emoji-pos.pop-emoji{animation:popEmoji .5s cubic-bezier(.22,1.5,.36,1)}
+  .producto .cant-grande.pop-emoji{animation:popEmoji .5s cubic-bezier(.22,1.5,.36,1)}
+  .producto .agregar{font-size:17px;padding:14px}
+  @media(max-width:560px){
+    .producto{min-height:186px}
+    .producto .emoji-pos{font-size:48px}
+    .producto .cabecera-pos{padding:16px 10px 11px}
+    .producto .cuerpo-pos{padding:11px 13px 13px}
+  }
+
+  /* Inicio, listas y elección con emojis que se entienden solos */
+  .grid .card .icono{font-size:30px;width:56px;height:56px;border-radius:19px}
+  .grid .card:nth-child(1) .icono{background:#e3eff8}
+  .grid .card:nth-child(2) .icono{background:#e2f4ea}
+  .grid .card:nth-child(3) .icono{background:#fff3d6}
+  .grid .card:nth-child(4) .icono{background:#f3e8fd}
+  .avatar{font-size:25px}
+  .vacio .grande{font-size:56px;animation:flotar 3s ease-in-out infinite}
+  .opcion .ic{font-size:38px;width:68px;height:68px;border-radius:22px}
+  .tarjeta-cliente .ic{font-size:32px}
+  .nav-movil .ic{font-size:23px}
+  .nav-movil button.activa .ic{display:block;animation:pop .38s cubic-bezier(.22,1.5,.36,1)}
+  .paso .emoji-paso{font-size:19px}
+  .btn-vender{font-size:36px}
+  @media (prefers-reduced-motion: reduce){
+    html,.productos,.lista,.modal{scroll-behavior:auto}
+    .pista-scroll,.vacio .grande{animation:none}
+  }
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -563,7 +636,7 @@ header('X-Content-Type-Options: nosniff');
 
   <section class="seccion" id="sec-inicio">
     <div class="hero-vender">
-      <div class="etiqueta">Vendido este mes</div>
+      <div class="etiqueta">💰 Vendido este mes</div>
       <div class="monto" id="vendidoMes">$0.00</div>
       <div class="nota" id="resumenMes">Sin ventas todavía</div>
       <button class="btn-vender" onclick="ir('vender')">🛒 VENDER</button>
@@ -574,7 +647,7 @@ header('X-Content-Type-Options: nosniff');
       <button class="card" onclick="ir('cobrar')"><div class="icono">💳</div><div class="num" id="numCobrar">$0</div><div class="lab">Por cobrar</div></button>
       <button class="card" onclick="ir('catalogos')"><div class="icono">📦</div><div class="num" id="numCatalogo">0</div><div class="lab">Catálogo</div></button>
     </div>
-    <div class="fila-titulo"><h2>Últimas ventas</h2>
+    <div class="fila-titulo"><h2>🧾 Últimas ventas</h2>
       <button class="btn sec derecha" onclick="cargarEjemplo()">🧪 Ejemplo</button>
       <button class="btn sec" onclick="ir('ventas')">Ver todas</button></div>
     <div class="lista" id="ultimasVentas"></div>
@@ -584,39 +657,40 @@ header('X-Content-Type-Options: nosniff');
 
   <section class="seccion" id="sec-vender">
     <div class="pasos" aria-label="Paso 1 de 3">
-      <div class="paso activo"><span class="bola">1</span>¿Qué vendes?</div>
+      <div class="paso activo"><span class="bola">1</span><span class="emoji-paso">🛒</span>¿Qué vendes?</div>
       <div class="raya"></div>
-      <div class="paso"><span class="bola">2</span>Cobrar</div>
+      <div class="paso"><span class="bola">2</span><span class="emoji-paso">💵</span>Cobrar</div>
       <div class="raya"></div>
-      <div class="paso"><span class="bola">3</span>Facturar</div>
+      <div class="paso"><span class="bola">3</span><span class="emoji-paso">🧾</span>Facturar</div>
     </div>
     <input class="buscar" id="buscarProducto" placeholder="🔎 Buscar producto o servicio" oninput="pos.busqueda=this.value;pintarProductos()">
     <div class="chips" id="chipsCategorias"></div>
     <div class="productos" id="listaProductos"></div>
+    <div class="pista-scroll" id="pistaProductos">👇 Desliza para ver más</div>
     <div class="barra-cobro" id="panelCarrito"></div>
   </section>
 
   <section class="seccion" id="sec-ventas">
-    <div class="fila-titulo"><h2>Ventas realizadas</h2><button class="btn derecha" onclick="ir('vender')">＋ Nueva venta</button></div>
+    <div class="fila-titulo"><h2>🧾 Ventas realizadas</h2><button class="btn derecha" onclick="ir('vender')">＋ Nueva venta</button></div>
     <input class="buscar" id="buscarVenta" placeholder="🔎 Buscar folio o cliente" oninput="pintarVentas()">
     <div class="chips" id="filtrosVenta"></div>
     <div class="lista" id="listaVentas"></div>
   </section>
 
   <section class="seccion" id="sec-facturas">
-    <div class="fila-titulo"><h2>Facturas</h2><span class="detalle">Se generan desde una venta</span></div>
+    <div class="fila-titulo"><h2>📄 Facturas</h2><span class="detalle">Se generan desde una venta</span></div>
     <input class="buscar" id="buscarFactura" placeholder="🔎 Buscar folio, cliente o RFC" oninput="pintarFacturas()">
     <div class="chips" id="filtrosFactura"></div>
     <div class="lista" id="listaFacturas"></div>
   </section>
 
   <section class="seccion" id="sec-cobrar">
-    <div class="fila-titulo"><h2>Cuentas por cobrar</h2></div>
+    <div class="fila-titulo"><h2>📒 Cuentas por cobrar</h2></div>
     <div class="lista" id="listaCobrar"></div>
   </section>
 
   <section class="seccion" id="sec-catalogos">
-    <div class="fila-titulo"><h2>Catálogos</h2>
+    <div class="fila-titulo"><h2>📦 Catálogos</h2>
       <button class="btn sec derecha" onclick="cargarEjemplo()">Cargar ejemplo</button></div>
     <div class="chips" id="chipsCatalogo"></div>
     <div id="contenidoCatalogo"></div>
@@ -909,7 +983,7 @@ function badgesVenta(v){
 function tarjetaVenta(v){
   const items=v.items.map(i=>i.nombre+" ×"+i.cantidad).join(", ");
   return `<button class="item" onclick="verVenta('${v.id}')">
-    <div class="avatar">🧾</div>
+    <div class="avatar">${v.items.length?emojiDeNombre(v.items[0].nombre,"",v.items[0].tipo):"🧾"}</div>
     <div><div class="principal">${esc(v.folio)} · ${esc(v.clienteNombre||"Sin cliente")}</div>
     <div class="detalle">${esc(v.fecha)} · ${esc(items)}</div>${badgesVenta(v)}</div>
     <div class="importe">${dinero(v.total)}</div></button>`;
@@ -924,33 +998,86 @@ function colorPos(nombre){
   let h=0;for(const ch of String(nombre))h=(h*31+ch.codePointAt(0))>>>0;
   return COLORES_POS[h%COLORES_POS.length];
 }
+
+/* Emoji automático por nombre/categoría/tipo: que se entienda solo con verlo.
+   Si el nombre ya trae emoji, se respeta. */
+const EMOJIS_PALABRA=[
+  ["taco","🌮"],["hamburguesa","🍔"],["burger","🍔"],["pizza","🍕"],["pollo","🍗"],
+  ["carne","🥩"],["pan","🍞"],["pastel","🎂"],["cafe","☕"],["cerveza","🍺"],["vino","🍷"],
+  ["refresco","🥤"],["jugo","🧃"],["agua","💧"],["bebida","🥤"],["comida","🍽️"],
+  ["restaurante","🍽️"],["desayuno","🍳"],["helado","🍦"],["dulce","🍬"],["fruta","🍎"],
+  ["zapato","👟"],["tenis","👟"],["pantalon","👖"],["vestido","👗"],["ropa","👕"],
+  ["camisa","👕"],["playera","👕"],["bolsa","👜"],["reloj","⌚"],["joya","💍"],["lente","🕶️"],
+  ["medicina","💊"],["farmacia","💊"],["salud","🩺"],["doctor","🩺"],["dental","🦷"],
+  ["belleza","💄"],["maquillaje","💄"],["cabello","💇"],["peluqueria","💇"],["unas","💅"],
+  ["mascota","🐾"],["perro","🐶"],["gato","🐱"],["veterinaria","🐾"],
+  ["casa","🏠"],["hogar","🏠"],["mueble","🛋️"],["auto","🚗"],["carro","🚗"],["moto","🏍️"],
+  ["computadora","💻"],["laptop","💻"],["celular","📱"],["telefono","📱"],["tecnologia","💻"],
+  ["reparacion","🔧"],["taller","🔧"],["herramienta","🔨"],["construccion","🏗️"],
+  ["limpieza","🧹"],["electricidad","💡"],["plomeria","🚿"],["transporte","🚕"],
+  ["viaje","✈️"],["hotel","🏨"],["escuela","📚"],["curso","📚"],["libro","📖"],
+  ["gimnasio","🏋️"],["gym","🏋️"],["deporte","⚽"],["juguete","🧸"],["regalo","🎁"],
+  ["flor","🌸"],["planta","🌱"],["foto","📸"],["musica","🎵"],["juego","🎮"],
+  ["factura","🧾"],["papel","🧾"],["dinero","💵"],["pago","💵"],["tarjeta","💳"],
+  ["banco","🏦"],["credito","📒"],["cliente","👤"],["servicio","🛠️"],["producto","📦"]
+];
+const sinAcentos=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+function emojiDeNombre(nombre,categoria,tipo){
+  const texto=String(nombre||"");
+  const propio=texto.match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/u);
+  if(propio)return propio[0];
+  for(const fuente of [texto,categoria||""]){
+    const palabras=sinAcentos(fuente).split(/[^a-z0-9]+/).filter(Boolean);
+    for(const [clave,emoji] of EMOJIS_PALABRA)
+      if(palabras.some(w=>w===clave||w===clave+"s"||w===clave+"es"||
+          (clave.length>=4&&w.startsWith(clave))))return emoji;
+  }
+  return tipo==="producto"?"📦":"🛠️";
+}
+const emojiDe=p=>emojiDeNombre(p.nombre,p.categoria,p.tipo);
+const emojiCategoria=cat=>cat==="Todas"?"✨":emojiDeNombre(cat,cat,"producto");
+const COLORES_SUAVES_POS=["#e3eff8","#e2f4ea","#fff3d6","#fdecea","#e8f0fe","#f3e8fd","#fdeee2","#e0f4f6"];
+function colorSuavePos(nombre){
+  let h=0;for(const ch of String(nombre))h=(h*31+ch.codePointAt(0))>>>0;
+  return COLORES_SUAVES_POS[h%COLORES_SUAVES_POS.length];
+}
 function pintarProductos(){
   document.getElementById("chipsCategorias").innerHTML=categorias().map(cat=>
-    `<button class="chip ${pos.categoria===cat?"sel":""}" onclick="pos.categoria='${esc(cat).replace(/'/g,"\\'")}';pintarProductos()">${esc(cat)}</button>`).join("");
+    `<button class="chip ${pos.categoria===cat?"sel":""}" onclick="pos.categoria='${esc(cat).replace(/'/g,"\\'")}';pintarProductos()">${emojiCategoria(cat)} ${esc(cat)}</button>`).join("");
   const q=(pos.busqueda||"").toLowerCase();
   const lista=datos.productos.filter(p=>
     (pos.categoria==="Todas"||p.categoria===pos.categoria)&&
     (!q||(p.nombre+" "+p.codigoBarras+" "+p.codigoInterno).toLowerCase().includes(q)));
   document.getElementById("listaProductos").innerHTML=lista.length?lista.map(p=>{
     const cant=pos.items[p.id]||0;
-    const inicial=esc(p.nombre.trim().charAt(0).toUpperCase()||"?");
+    const conStock=p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined;
     return `<div class="producto ${cant?"en-carrito":""}" data-producto="${p.id}" role="button"
         aria-label="Agregar ${esc(p.nombre)}" onclick="cambiarCantidad('${p.id}',1,this)">
-      ${cant?`<div class="cant-grande">${cant}</div>`:""}
-      <div class="icono-pos" style="background:${colorPos(p.nombre)}">${p.tipo==="producto"?"📦":inicial}</div>
+      <div class="cabecera-pos" style="background:${colorSuavePos(p.categoria||p.nombre)}">
+        ${cant?`<div class="cant-grande">${cant}</div>`:""}
+        <span class="emoji-pos" aria-hidden="true">${emojiDe(p)}</span>
+      </div>
+      <div class="cuerpo-pos">
       <div class="nombre">${esc(p.nombre)}</div>
-      <div class="meta">${p.tipo==="producto"?"Producto":"Servicio"}${p.categoria?" · "+esc(p.categoria):""}${p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined?" · Quedan "+p.stock:""}</div>
+      <div class="pills">
+        <span class="pill">${p.tipo==="producto"?"📦 Producto":"🛠️ Servicio"}</span>
+        ${p.categoria?`<span class="pill">${emojiCategoria(p.categoria)} ${esc(p.categoria)}</span>`:""}
+        ${conStock?`<span class="pill ${p.stock<=3?"stock-bajo":""}">${p.stock<=3?"⚠️":"✅"} Quedan ${p.stock}</span>`:""}
+        <span class="pill iva">🧾 IVA incluido</span>
+      </div>
       <div class="precio">${dinero(p.precio)}</div>
-      <div class="meta">IVA incluido</div>
       ${cant?`<div class="cantidad">
         <button aria-label="Quitar uno" onclick="event.stopPropagation();cambiarCantidad('${p.id}',-1,this)">−</button>
         <div class="valor">${cant}</div>
         <button aria-label="Agregar uno" onclick="event.stopPropagation();cambiarCantidad('${p.id}',1,this)">＋</button>
-      </div>`:`<div class="agregar">＋ Agregar</div>`}
+      </div>`:`<div class="agregar">＋ Agregar 🛒</div>`}
+      </div>
     </div>`;
   }).join(""):
   `<div class="vacio" style="grid-column:1/-1"><div class="grande">📦</div>
    <b>Sin productos aquí</b>Da de alta productos y servicios en Catálogo, o carga el ejemplo.</div>`;
+  const pista=document.getElementById("pistaProductos");
+  if(pista)pista.classList.toggle("visible",lista.length>6);
 }
 function cambiarCantidad(id,delta,origen){
   const p=productoDe(id);
@@ -965,6 +1092,7 @@ function cambiarCantidad(id,delta,origen){
       tarjeta.classList.add("rebote");
       const valor=tarjeta.querySelector(".cantidad .valor");
       if(valor)valor.classList.add("pop");
+      tarjeta.querySelectorAll(".emoji-pos,.cant-grande").forEach(el=>el.classList.add("pop-emoji"));
     }
     if(delta>0){
       vueloAlCarrito(origen);
@@ -1009,7 +1137,7 @@ function pintarCarrito(){
         <div class="cifra" id="totalCarrito">${dinero(t.total)}</div>
       </div>
       ${items.length?`<button class="btn-detalle" onclick="carritoAbierto=!carritoAbierto;pintarCarrito()">${carritoAbierto?"Ocultar":"🧾 Detalle"}</button>`:""}
-      <button class="btn-cobrar" ${items.length?"":"disabled"} onclick="abrirPago()">COBRAR →</button>
+      <button class="btn-cobrar" ${items.length?"":"disabled"} onclick="abrirPago()">💵 COBRAR →</button>
     </div>`;
   const totalEl=document.getElementById("totalCarrito");
   if(totalEl){totalEl.dataset.valor=ultimoTotalCarrito;animarNumero(totalEl,t.total,dinero);}
@@ -1025,7 +1153,7 @@ function elegirClienteVenta(desde){
         <div class="detalle">Venta de mostrador</div></div>
         <div class="importe">${pos.clienteId?"›":"✓"}</div></button>
       ${datos.clientes.map(c=>`<button class="item" onclick="pos.clienteId='${c.id}';${volver}">
-        <div class="avatar">${esc(c.nombre.trim().charAt(0).toUpperCase()||"?")}</div>
+        <div class="avatar">👤</div>
         <div><div class="principal">${esc(c.nombre)}</div><div class="detalle">${esc(c.rfc||"Sin RFC")}</div></div>
         <div class="importe">${pos.clienteId===c.id?"✓":"›"}</div></button>`).join("")}
     </div>
@@ -1039,7 +1167,7 @@ const FORMAS_PAGO=[
   ["Tarjeta de débito","28"],["Por definir","99"]
 ];
 function pasosHtml(actual){
-  const pasos=["¿Qué vendes?","Cobrar","Facturar"];
+  const pasos=["🛒 ¿Qué vendes?","💵 Cobrar","🧾 Facturar"];
   return `<div class="pasos" aria-label="Paso ${actual} de 3">`+pasos.map((tx,i)=>{
     const n=i+1, clase=n<actual?"hecho":n===actual?"activo":"";
     const bola=n<actual?"✓":n;
@@ -1205,7 +1333,7 @@ function abrirEticket(ventaId,recien){
         `<button class="btn-gigante" onclick="abrirFacturar('${v.id}')">🧾 FACTURAR</button>`:""}
       ${v.facturada&&v.facturaId?
         `<button class="btn-gigante" onclick="verFactura('${v.facturaId}')">🧾 VER FACTURA</button>`:""}
-      <button class="btn-terminar" onclick="cerrarModal();ir('${recien?"inicio":"ventas"}')">TERMINAR</button>
+      <button class="btn-terminar" onclick="cerrarModal();ir('${recien?"inicio":"ventas"}')">✅ TERMINAR</button>
     </div>`);
 }
 
@@ -1271,7 +1399,7 @@ function pintarCobrar(){
     .sort((a,b)=>b.creada-a.creada);
   document.getElementById("listaCobrar").innerHTML=lista.length?lista.map(v=>`
     <button class="item" onclick="abrirAbono('${v.id}')">
-      <div class="avatar">💳</div>
+      <div class="avatar">📒</div>
       <div><div class="principal">${esc(v.clienteNombre||"Sin cliente")}</div>
       <div class="detalle">${esc(v.folio)} · ${esc(v.fecha)} · Total ${dinero(v.total)}</div>
       <span class="estado credito">SALDO ${dinero(v.saldo)}</span></div>
@@ -1467,7 +1595,7 @@ function pintarFacturas(){
     .sort((a,b)=>b.creada-a.creada);
   document.getElementById("listaFacturas").innerHTML=lista.length?lista.map(f=>`
     <button class="item" onclick="verFactura('${f.id}')">
-      <div class="avatar">📄</div>
+      <div class="avatar">🧾</div>
       <div><div class="principal">${esc(f.folio)} · ${esc(f.receptor.razonSocial)}</div>
       <div class="detalle">${esc(f.fecha)} · Venta ${esc(f.ventaFolio)} · ${esc(f.receptor.rfc)}</div>
       <span class="estado ${f.estado}">${f.estado==="cancelada"?"CANCELADA":"TIMBRADA DEMO"}</span></div>
@@ -1601,7 +1729,7 @@ function pintarCatalogo(){
       <button class="btn derecha" onclick="abrirProducto()">＋ Producto / servicio</button></div>
       <div class="lista">${datos.productos.length?datos.productos.map(p=>`
         <button class="item" onclick="abrirProducto('${p.id}')">
-          <div class="avatar">${p.tipo==="producto"?"📦":"🛎️"}</div>
+          <div class="avatar" style="background:${colorSuavePos(p.categoria||p.nombre)}">${emojiDe(p)}</div>
           <div><div class="principal">${esc(p.nombre)}</div>
           <div class="detalle">${p.tipo==="producto"?"Producto":"Servicio"}${p.categoria?" · "+esc(p.categoria):""}
             ${p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined?" · Stock: "+p.stock:""}
@@ -1614,7 +1742,7 @@ function pintarCatalogo(){
       <button class="btn derecha" onclick="abrirCliente()">＋ Cliente</button></div>
       <div class="lista">${datos.clientes.length?datos.clientes.map(c=>`
         <button class="item" onclick="abrirCliente('${c.id}')">
-          <div class="avatar">${esc(c.nombre.trim().charAt(0).toUpperCase()||"?")}</div>
+          <div class="avatar">👤</div>
           <div><div class="principal">${esc(c.nombre)}</div>
           <div class="detalle">${esc(c.rfc||"Sin RFC")}${c.correo?" · "+esc(c.correo):""}</div></div>
           <div class="importe">›</div></button>`).join("")
