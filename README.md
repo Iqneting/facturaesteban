@@ -78,3 +78,58 @@ sesión + CSRF; API Multiemisor CFDI 4.0). Para activarla:
    (motivo 02). Todo etiquetado SANDBOX, sin validez ante el SAT.
 Producción: solo cuando se contrate el plan, con CSD y datos reales de
 Esteban, cambiando `facturama_modo` a `'produccion'` en config.php.
+
+## Seguridad (blindaje 2026-12-28)
+- **Login:** bloqueo progresivo por correo+IP (5 fallos en 15 min →
+  espera de 1 min que se duplica hasta 1 h), mensaje genérico sin revelar
+  si el correo existe, hash señuelo contra enumeración. Contraseñas nuevas
+  o restablecidas: mínimo 10 caracteres con letras y números (el admin
+  actual no se bloquea). Ojito 👁️/🙈 en todos los campos de contraseña.
+- **Sesión:** cookie httponly/Secure/SameSite=Lax, regeneración al entrar,
+  expira a los 30 min sin actividad y a las 12 h absolutas; salir la
+  invalida en el servidor. CSRF en todo POST.
+- **Roles en servidor:** `admin` (todo) y `cajero` (vender, cobrar,
+  facturar, ver ventas). El cajero no puede ajustes, catálogos (solo
+  cambian stock y puntos al vender), cancelar ventas/facturas, usuarios
+  ni cancelar en Facturama; `api.php` compara las secciones protegidas
+  del estado entrante contra lo guardado y rechaza con 403. Gestión de
+  usuarios en ⚙️ Ajustes → 👥 Usuarios y roles (solo admin; no se puede
+  quitar el último administrador ni desactivarse a uno mismo).
+- **Encabezados:** CSP (con `unsafe-inline` en script/style porque la app
+  es un solo archivo con JS inline y `onclick`; el resto cerrado a
+  `self`, `object-src 'none'`, `frame-ancestors 'none'`), nosniff,
+  Referrer-Policy, X-Frame-Options, Permissions-Policy y HSTS en HTTPS,
+  en PHP y en `.htaccess`. Bloqueados por web: `config*.php`, `.env`,
+  `.git`, `.md/.sql/.cer/.key/.pem/.p12/.pfx`, respaldos y carpetas
+  `db/`, `api/`, `.git/`.
+- **Validación:** payload máximo 4 MB, textos y anidamiento acotados,
+  folios únicos en servidor, consultas preparadas PDO, salidas escapadas
+  en la interfaz (sin `eval`), errores sin filtrar SQL ni credenciales.
+- **Respaldos:** antes de cada guardado se respalda el estado anterior en
+  `respaldos_estado` (últimos 20); en Ajustes → 💾 Respaldos se descarga
+  una copia JSON y se restaura con confirmación (antes se respalda lo
+  actual). Además activar los **respaldos automáticos de Hostinger**
+  (hPanel → Respaldos) y descargar una copia fuera del servidor de vez
+  en cuando: el respaldo en la misma base no cubre perder la cuenta.
+- **Auditoría:** login ok/fallido/bloqueado, usuarios y roles,
+  timbrados, cancelaciones, descargas y restauraciones de respaldo;
+  vista en Ajustes → 🕵️ Auditoría (solo admin).
+- **Facturama:** credenciales solo en `config.php` fuera de `public_html`;
+  timbrar en producción exige administrador + confirmación explícita en
+  pantalla; cancelar es solo admin. En la interfaz se dice «modo prueba»
+  y «Timbrado», sin etiquetas técnicas; nunca se afirma timbrado ante el
+  SAT si es prueba.
+- **Pendiente honesto:** pasar el repo a privado, 2FA, CSP con nonces
+  (mover el JS a archivo aparte), endpoints por entidad (hoy el estado
+  se sincroniza completo con control por comparación), stock por
+  sucursal y prueba en vivo con la base real.
+- **Borrar todo / editar y eliminar:** en Ajustes, zona de peligro solo
+  admin «🗑️ Borrar todos los datos» con doble confirmación (escribir
+  BORRAR + confirmar), respaldo automático previo restaurable y auditoría;
+  borra el estado del negocio y reinicia folios, conservando usuarios y
+  acceso. Cada módulo permite crear/editar/eliminar o cancelar con
+  confirmación propia: catálogos (con historial protegido), cotizaciones
+  (editar/eliminar), abonos (editar/eliminar con saldo ajustado),
+  devoluciones (cancelar con stock revertido), ventas/facturas (cancelar
+  con motivo e historial; timbradas nunca se borran en silencio),
+  vendedor/notas de la venta y datos del receptor antes de timbrar.

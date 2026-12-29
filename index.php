@@ -6,6 +6,19 @@
 // Los datos se guardan en localStorage del navegador, solo para validar.
 header('Content-Type: text/html; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
+// CSP: la app es un solo archivo con script/estilos inline y onclick, por eso
+// 'unsafe-inline' en script/style; todo lo demás queda cerrado a 'self'.
+// Endurecer a nonces exige mover el JS a un archivo aparte (siguiente etapa).
+header("Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; "
+     . "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; "
+     . "connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; "
+     . "form-action 'self'; frame-ancestors 'none'");
+header('Referrer-Policy: no-referrer');
+header('X-Frame-Options: DENY');
+header('Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=()');
+if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+}
 ?>
 <!doctype html>
 <html lang="es">
@@ -49,7 +62,7 @@ header('X-Content-Type-Options: nosniff');
   .seccion{display:none}.seccion.activa{display:block}
   .fila-titulo{display:flex;align-items:center;gap:12px;margin:8px 0 14px;flex-wrap:wrap}
   .fila-titulo h2{margin:0;font-size:23px;letter-spacing:-.02em}
-  .btn{background:var(--azul);color:#fff;font-weight:800;border-radius:14px;padding:12px 16px}
+  .btn{background:var(--azul);color:#fff;font-weight:800;border-radius:14px;padding:12px 16px;min-height:52px}
   .btn.sec{background:#fff;color:var(--azul);border:1px solid var(--borde)}
   .btn.verde{background:var(--verde)}
   .btn.rojo{background:var(--rojo-suave);color:var(--rojo)}
@@ -905,6 +918,15 @@ header('X-Content-Type-Options: nosniff');
     button.mini-sucursal:active,button.opcion:active,button.tarjeta-cliente:active{transform:none}
     .producto .emoji-pos.pop-emoji,.producto .cant-grande.pop-emoji{animation:none}
   }
+  .campo-clave{position:relative}
+  .campo-clave input.campo{width:100%;padding-right:64px}
+  .btn-ojito{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+    width:52px;height:52px;min-height:52px;border-radius:14px;font-size:24px;
+    display:grid;place-items:center;background:var(--verde-suave);color:var(--azul-osc)}
+  .btn-ojito:active{transform:translateY(-50%) scale(.96)}
+  .btn-ojito:focus-visible{outline:3px solid var(--azul);outline-offset:2px}
+  .ayuda{color:var(--suave);font-size:14px;margin:6px 2px 0;line-height:1.45}
+  body.rol-cajero .solo-admin{display:none!important}
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -923,11 +945,11 @@ header('X-Content-Type-Options: nosniff');
       <h1>Facturación · Esteban</h1>
       <div class="sub">Toca, cobra y factura. Así de fácil.</div>
     </div>
-    <div class="badge">DEMO · AÚN NO TIMBRA ANTE EL SAT</div>
-    <span class="badge-sync" id="estadoSync">💾 Modo demo en este navegador</span>
+    <div class="badge" id="badgePrueba">🧪 Modo prueba · aún no timbra ante el SAT</div>
+    <span class="badge-sync" id="estadoSync">💾 Guardado en este equipo</span>
     <button class="btn-salir" id="btnEntrar" style="display:none" onclick="abrirLogin(loginEstado.crearAdmin)">🔐 Entrar</button>
     <button class="btn-salir" id="btnSalir" style="display:none" onclick="salirBackend()">👤 Salir</button>
-    <button class="btn-ajustes" aria-label="Ajustes" onclick="abrirAjustes()">⚙️</button>
+    <button class="btn-ajustes solo-admin" aria-label="Ajustes" onclick="abrirAjustes()">⚙️</button>
   </header>
 
   <section class="seccion" id="sec-inicio">
@@ -948,7 +970,7 @@ header('X-Content-Type-Options: nosniff');
       <button class="card" onclick="ir('cotizaciones')"><div class="icono">📋</div><div class="num" id="numCotizaciones">0</div><div class="lab">Cotizaciones</div></button>
     </div>
     <div class="fila-titulo"><h2>🧾 Últimas ventas</h2>
-      <button class="btn sec derecha" onclick="cargarEjemplo()">🧪 Ejemplo</button>
+      <button class="btn sec derecha solo-admin" onclick="cargarEjemplo()">🧪 Ejemplo</button>
       <button class="btn sec" onclick="ir('ventas')">Ver todas</button></div>
     <div class="lista" id="ultimasVentas"></div>
   </section>
@@ -1010,7 +1032,7 @@ header('X-Content-Type-Options: nosniff');
 
   <section class="seccion" id="sec-catalogos">
     <div class="fila-titulo"><h2>📦 Catálogos</h2>
-      <button class="btn sec derecha" onclick="cargarEjemplo()">Cargar ejemplo</button></div>
+      <button class="btn sec derecha solo-admin" onclick="cargarEjemplo()">Cargar ejemplo</button></div>
     <div class="chips" id="chipsCatalogo"></div>
     <div id="contenidoCatalogo"></div>
   </section>
@@ -1029,6 +1051,37 @@ const hoy=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Mexico_City',ye
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const escXml=s=>String(s??"").replace(/[<>&"']/g,c=>({"<":"&lt;",">":"&gt;","&":"&amp;",'"':"&quot;","'":"&apos;"}[c]));
+const colorSeguro=c=>/^#[0-9a-fA-F]{3,8}$/.test(String(c||""))?c:"#e3eff8";
+/* Roles: sin backend (DEMO local) se ve todo; con sesión, cajero no ve
+   ajustes/catálogos/cancelaciones. El servidor valida igual (api.php). */
+function esAdminUI(){return !backend.activo||!backend.usuario||backend.usuario.rol==="admin";}
+function aplicarRolUI(){
+  document.body.classList.toggle("rol-cajero",!!(backend.activo&&backend.usuario&&backend.usuario.rol!=="admin"));
+  pintarNav();
+}
+/* Ojito 👁️/🙈 para ver la contraseña: botón táctil dentro del campo. */
+function campoClave(op){
+  return `<label class="campo" for="${op.id}">${op.etiqueta}</label>
+  <div class="campo-clave">
+    <input class="campo" id="${op.id}" type="password" autocomplete="${op.autocomplete||"current-password"}"
+      autocapitalize="none" autocorrect="off" spellcheck="false"
+      value="${esc(op.valor||"")}" oninput="${op.oninput}"
+      ${op.enter?`onkeydown="if(event.key==='Enter')${op.enter}"`:""}>
+    <button type="button" class="btn-ojito" aria-label="Mostrar contraseña" aria-pressed="false"
+      title="Mostrar contraseña" onclick="alternarClave(this)">👁️</button>
+  </div>${op.ayuda?`<div class="ayuda">${op.ayuda}</div>`:""}`;
+}
+function alternarClave(btn){
+  const input=btn.parentElement.querySelector("input");
+  if(!input)return;
+  const mostrar=input.type==="password";
+  input.type=mostrar?"text":"password";
+  btn.textContent=mostrar?"🙈":"👁️";
+  btn.setAttribute("aria-pressed",mostrar?"true":"false");
+  btn.setAttribute("aria-label",mostrar?"Ocultar contraseña":"Mostrar contraseña");
+  btn.title=mostrar?"Ocultar contraseña":"Mostrar contraseña";
+  input.focus();
+}
 
 let datos=cargar();
 let vista="inicio", filtroVenta="todas", filtroFactura="todas", catalogo="productos";
@@ -1047,7 +1100,7 @@ function cargar(){
   d.sucursales=d.sucursales||[];d.cotizaciones=d.cotizaciones||[];d.devoluciones=d.devoluciones||[];
   d.folioCotizacion=d.folioCotizacion||1;d.folioDevolucion=d.folioDevolucion||1;
   d.sucursalActualId=d.sucursalActualId||null;
-  d.emisor=d.emisor||{razonSocial:"ESTEBAN · EMISOR DEMO",rfc:"DEMO010101000",regimen:"616",cp:""};
+  d.emisor=d.emisor||{razonSocial:"ESTEBAN",rfc:"",regimen:"616",cp:""};
   d.clientes.forEach(c=>{if(c.puntos===undefined)c.puntos=0;});
   return d;
 }
@@ -1158,7 +1211,7 @@ function qrDemo(texto){
       rects+=`<rect x="${(x+margen)*celda}" y="${(y+margen)*celda}" width="${celda}" height="${celda}" fill="#17212b"/>`;
   }
   finder(0,0);finder(N-7,0);finder(0,N-7);
-  return `<svg class="qr" viewBox="0 0 ${lado} ${lado}" role="img" aria-label="QR de demostración">${rects}</svg>`;
+  return `<svg class="qr" viewBox="0 0 ${lado} ${lado}" role="img" aria-label="Código para facturar">${rects}</svg>`;
 }
 
 
@@ -1276,10 +1329,14 @@ const VISTAS=[
   ["catalogos","📦","Catálogos"]
 ];
 function pintarNav(){
-  document.getElementById("tabs").innerHTML=VISTAS.map(([id,ic,tx])=>
+  const vistas=esAdminUI()?VISTAS:VISTAS.filter(([id])=>id!=="catalogos");
+  document.getElementById("tabs").innerHTML=vistas.map(([id,ic,tx])=>
     `<button class="tab ${vista===id?"activa":""}" onclick="ir('${id}')">${ic} ${tx}</button>`).join("");
-  const movil=[["inicio","🏠","Inicio"],["ventas","🧾","Ventas"],["vender","🛒","Vender"],
-    ["facturas","📄","Facturas"],["catalogos","📦","Catálogo"]];
+  const movil=esAdminUI()
+    ?[["inicio","🏠","Inicio"],["ventas","🧾","Ventas"],["vender","🛒","Vender"],
+      ["facturas","📄","Facturas"],["catalogos","📦","Catálogo"]]
+    :[["inicio","🏠","Inicio"],["ventas","🧾","Ventas"],["vender","🛒","Vender"],
+      ["facturas","📄","Facturas"],["cobrar","💳","Por cobrar"]];
   const activaMovil={cobrar:"ventas",cotizaciones:"ventas",devoluciones:"ventas"}[vista]||vista;
   document.getElementById("navMovil").innerHTML=movil.map(([id,ic,tx])=>
     `<button type="button" class="${id==="vender"?"nav-vender ":""}${activaMovil===id?"activa":""}"
@@ -1287,6 +1344,7 @@ function pintarNav(){
       onclick="ir('${id}')"><span class="ic" aria-hidden="true">${ic}</span><span class="tx">${tx}</span></button>`).join("");
 }
 function ir(id){
+  if(id==="catalogos"&&!esAdminUI())id="ventas";
   vista=id;
   document.body.dataset.vista=id;
   document.querySelectorAll(".seccion").forEach(s=>s.classList.remove("activa","animar"));
@@ -1310,7 +1368,7 @@ function htmlSelectorSucursal(){
     <span><b>Crea tu primera sucursal</b><small>Ej. Matriz · en 1 pantalla</small></span>
     <span class="cambiar">Crear ＋</span></button>`;
   return `<button class="selector-sucursal" onclick="abrirSelectorSucursal()">
-    <span class="emoji-suc" style="background:${esc(s.colorSuave||"#e3eff8")}">${esc(s.emoji||"🏪")}</span>
+    <span class="emoji-suc" style="background:${colorSeguro(s.colorSuave)}">${esc(s.emoji||"🏪")}</span>
     <span><b>Estás en: ${esc(s.nombre)}</b>
     <small>${esc([s.direccion,s.telefono].filter(Boolean).join(" · ")||"Toca para cambiar de sucursal")}</small></span>
     <span class="cambiar">Cambiar ▾</span></button>`;
@@ -1331,7 +1389,7 @@ function abrirSelectorSucursal(){
     <div class="sucursales-grid">
     ${sucursalesActivas().map(s=>`<button class="tarjeta-sucursal ${actual&&actual.id===s.id?"actual":""}"
         onclick="elegirSucursal('${s.id}')">
-      <span class="emoji-suc" style="background:${esc(s.colorSuave||"#e3eff8")}">${esc(s.emoji||"🏪")}</span>
+      <span class="emoji-suc" style="background:${colorSeguro(s.colorSuave)}">${esc(s.emoji||"🏪")}</span>
       <div class="nombre-suc">${esc(s.nombre)} ${actual&&actual.id===s.id?"✅":""}</div>
       <div class="detalle">${esc([s.direccion,s.telefono].filter(Boolean).join(" · ")||"Sin dirección")}</div>
       <div class="detalle"><b>Hoy: ${dinero(vendidoHoySucursal(s.id))}</b></div>
@@ -1447,7 +1505,7 @@ function colorSuavePos(nombre){
 }
 function pintarProductos(){
   document.getElementById("chipsCategorias").innerHTML=categorias().map(cat=>
-    `<button class="chip ${pos.categoria===cat?"sel":""}" onclick="pos.categoria='${esc(cat).replace(/'/g,"\\'")}';pintarProductos()">${emojiCategoria(cat)} ${esc(cat)}</button>`).join("");
+    `<button class="chip ${pos.categoria===cat?"sel":""}" data-cat="${esc(cat)}" onclick="pos.categoria=this.dataset.cat;pintarProductos()">${emojiCategoria(cat)} ${esc(cat)}</button>`).join("");
   const q=(pos.busqueda||"").toLowerCase();
   const lista=datos.productos.filter(p=>
     (pos.categoria==="Todas"||p.categoria===pos.categoria||p.marca===pos.categoria)&&
@@ -1765,7 +1823,7 @@ function abrirEticket(ventaId,recien){
     <div class="ticket">
     <div class="principal" style="font-size:24px">${esc(v.folio)} · ${dinero(v.total)}</div>
     <div class="sucursal-ticket">${emojiSucursalVenta(v)} ${esc(nombreSucursalVenta(v))}${v.sucursalCp?" · CP "+esc(v.sucursalCp):""}</div>
-    <div class="detalle">${esc(v.clienteNombre||"Público en general")} · ${esc(v.fecha)} · QR de demostración</div>
+    <div class="detalle">${esc(v.clienteNombre||"Público en general")} · ${esc(v.fecha)} · Código para facturar</div>
     ${qrDemo("ETICKET-DEMO-"+v.eticket+"-"+v.folio+"-"+v.total)}
     ${v.puntosGanados?`<div class="detalle">⭐ Ganó ${v.puntosGanados} puntos</div>`:""}
     </div>
@@ -1830,13 +1888,39 @@ function verVenta(id){
       ${v.estado==="credito"?`<button class="btn" onclick="abrirAbono('${v.id}')">Registrar abono</button>`:""}
       ${v.estado!=="cancelada"?`<button class="btn sec" onclick="abrirDevolucion('${v.id}')">↩️ Devolver</button>`:""}
       <button class="btn sec" onclick="abrirEticket('${v.id}')">E-ticket</button>
-      ${v.estado!=="cancelada"&&!v.facturada?`<button class="btn rojo" onclick="confirmarCancelarVenta('${v.id}')">Cancelar venta</button>`:""}
+      ${esAdminUI()?`<button class="btn sec" onclick="abrirEditarVenta('${v.id}')">✏️ Editar datos</button>`:""}
+      ${esAdminUI()&&v.estado!=="cancelada"&&!v.facturada?`<button class="btn rojo" onclick="confirmarCancelarVenta('${v.id}')">Cancelar venta</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cerrar</button>
     </div>`);
+}
+let motivoCancelacion="Error de captura";
+function chipsMotivo(volver){
+  return `<label class="campo">Motivo</label><div class="chips">
+    ${["Error de captura","Cliente se arrepintió","Duplicada","Otro"].map(m=>
+      `<button class="chip ${motivoCancelacion===m?"sel":""}" data-motivo="${m}"
+        onclick="motivoCancelacion=this.dataset.motivo;${volver}">${m}</button>`).join("")}</div>`;
+}
+function abrirEditarVenta(id){
+  const v=ventaDe(id);formEstado={vendedor:v.vendedor||"",notas:v.notas||""};
+  abrirModal(`<h3>✏️ Editar datos de la venta ${esc(v.folio)}</h3>
+    <div class="desc">Solo vendedor y notas. Montos e historial no se tocan.</div>
+    ${campoForm("Vendedor","vendedor")}
+    ${campoForm("Notas","notas")}
+    <div class="acciones">
+      <button class="btn sec" onclick="verVenta('${id}')">Cancelar</button>
+      <button class="btn verde" onclick="guardarEditarVenta('${id}')">💾 Guardar</button>
+    </div>`);
+}
+function guardarEditarVenta(id){
+  const v=ventaDe(id);
+  v.vendedor=String(formEstado.vendedor||"").trim();
+  v.notas=String(formEstado.notas||"").trim();
+  guardar();pintarTodo();verVenta(id);
 }
 function confirmarCancelarVenta(id){
   abrirModal(`<h3>¿Cancelar esta venta?</h3>
     <div class="desc">Queda en el historial como cancelada y el stock regresa. No se borra.</div>
+    ${chipsMotivo(`confirmarCancelarVenta('${id}')`)}
     <div class="acciones"><button class="btn sec" onclick="verVenta('${id}')">No, volver</button>
     <button class="btn rojo" onclick="cancelarVenta('${id}')">Sí, cancelar</button></div>`);
 }
@@ -1852,7 +1936,7 @@ function cancelarVenta(id){
     const p=productoDe(it.productoId);
     if(p&&p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)p.stock+=it.cantidad;
   });
-  v.estado="cancelada";v.saldo=0;
+  v.estado="cancelada";v.saldo=0;v.motivoCancelacion=motivoCancelacion;
   guardar();cerrarModal();pintarTodo();
 }
 
@@ -1879,7 +1963,9 @@ function abrirAbono(ventaId){
   abrirModal(`<h3>Abono · ${esc(v.folio)}</h3>
     <div class="desc">${esc(v.clienteNombre)} · Total ${dinero(v.total)} · Saldo ${dinero(v.saldo)}</div>
     ${abonos.length?abonos.map(a=>`<div class="linea"><div class="info"><b>${dinero(a.monto)}</b>
-      <span>${esc(a.fecha)} · ${esc(a.formaPago)}${a.cuentaNombre?" · "+esc(a.cuentaNombre):""}</span></div></div>`).join(""):""}
+      <span>${esc(a.fecha)} · ${esc(a.formaPago)}${a.cuentaNombre?" · "+esc(a.cuentaNombre):""}</span></div>
+      ${esAdminUI()?`<button class="btn sec" onclick="abrirEditarAbono('${a.id}')">✏️ Editar</button>
+      <button class="btn rojo" onclick="confirmarBorrarAbono('${a.id}')">🗑️ Eliminar</button>`:""}</div>`).join(""):""}
     <label class="campo">Monto del abono</label>
     <input class="campo" id="montoAbono" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
     <label class="campo">Forma de pago</label>
@@ -1920,6 +2006,47 @@ function guardarAbono(){
   setTimeout(()=>confeti(.55),140);
 }
 
+function abrirEditarAbono(id,error){
+  const a=datos.abonos.find(x=>x.id===id);if(!a)return;
+  formEstado={monto:a.monto};
+  abrirModal(`<h3>✏️ Editar abono</h3>
+    <div class="desc">El saldo de la venta se ajusta solo.</div>
+    <label class="campo" for="montoEditarAbono">Monto</label>
+    <input class="campo" id="montoEditarAbono" type="number" min="0" step="0.01" inputmode="decimal"
+      value="${esc(a.monto)}">
+    ${error?`<div class="aviso">${esc(error)}</div>`:""}
+    <div class="acciones">
+      <button class="btn sec" onclick="abrirAbono('${a.ventaId}')">Cancelar</button>
+      <button class="btn verde" onclick="guardarEditarAbono('${id}')">💾 Guardar</button>
+    </div>`);
+}
+function guardarEditarAbono(id){
+  const a=datos.abonos.find(x=>x.id===id);const v=ventaDe(a.ventaId);
+  const nuevo=r2(document.getElementById("montoEditarAbono").value);
+  const saldoMax=r2(v.saldo+a.monto);
+  if(!(nuevo>0)||nuevo>saldoMax){
+    abrirEditarAbono(id,"El monto debe ser mayor a cero y no pasar de "+dinero(saldoMax)+".");return;
+  }
+  v.saldo=r2(saldoMax-nuevo);a.monto=nuevo;
+  v.estado=v.saldo<=0?"pagada":"credito";if(v.saldo<0)v.saldo=0;
+  guardar();pintarTodo();abrirAbono(v.id);
+}
+function confirmarBorrarAbono(id){
+  const a=datos.abonos.find(x=>x.id===id);if(!a)return;
+  abrirModal(`<h3>🗑️ ¿Eliminar este abono de ${dinero(a.monto)}?</h3>
+    <div class="desc">El saldo de la venta vuelve a subir. La venta queda en el historial.</div>
+    <div class="acciones">
+      <button class="btn sec" onclick="abrirAbono('${a.ventaId}')">No, volver</button>
+      <button class="btn rojo" onclick="borrarAbono('${id}')">Sí, eliminar</button>
+    </div>`);
+}
+function borrarAbono(id){
+  const a=datos.abonos.find(x=>x.id===id);const v=ventaDe(a.ventaId);
+  datos.abonos=datos.abonos.filter(x=>x.id!==id);
+  if(v&&v.estado!=="cancelada"){v.saldo=r2(v.saldo+a.monto);v.estado="credito";}
+  guardar();pintarTodo();abrirAbono(a.ventaId);
+}
+
 /* ===== Facturar la venta: rectificar datos fiscales ===== */
 const USOS_CFDI=[["G03","Gastos en general"],["G01","Adquisición de mercancías"],["S01","Sin efectos fiscales"]];
 const REGIMENES=[["601","General de ley"],["612","Actividad empresarial"],["626","RESICO"],["616","Sin obligaciones"]];
@@ -1949,7 +2076,7 @@ function pintarFacturar(){
     <div class="total-gigante">
       <div class="lab">Factura de la venta ${esc(v.folio)}</div>
       <div class="cifra">${dinero(v.total)}</div>
-      <div class="desglose">Subtotal ${dinero(v.subtotal)} + IVA ${dinero(v.iva)} · DEMO, aún no timbra</div>
+      <div class="desglose">Subtotal ${dinero(v.subtotal)} + IVA ${dinero(v.iva)} · modo prueba, aún no timbra ante el SAT</div>
     </div>
     <div class="pregunta">¿A quién se factura?</div>
     <div class="opciones">
@@ -1969,9 +2096,9 @@ function pintarFacturar(){
     ${f.mas?`<div class="mas-opciones">
       <div class="chips" style="margin-top:12px">
         <button class="chip ${f.demo?"sel":""}" onclick="facturarEstado.demo=!facturarEstado.demo;pintarFacturar()">
-          ${f.demo?"☑":"☐"} Generar factura demo</button>
+          ${f.demo?"☑":"☐"} Generar factura de prueba</button>
       </div>
-      ${f.demo?"":`<div class="aviso">Se genera la factura y en su pantalla la timbras en Facturama sandbox con un toque. Sandbox no tiene validez ante el SAT.</div>`}
+      ${f.demo?"":`<div class="aviso">Se genera la factura y en su pantalla la timbras en modo prueba con un toque. El modo prueba no tiene validez ante el SAT.</div>`}
       <label class="campo">Tipo de receptor</label>
       <div class="chips">
         ${["Nacional","Extranjero"].map(t=>`<button class="chip ${f.tipoReceptor===t?"sel":""}"
@@ -2052,7 +2179,7 @@ function generarFactura(){
   setTimeout(()=>confeti(1.25),160);
 }
 function pintarFacturas(){
-  const filtros=[["todas","Todas"],["timbrada","📄 Timbradas DEMO"],["cancelada","🚫 Canceladas"]];
+  const filtros=[["todas","Todas"],["timbrada","📄 Facturas"],["cancelada","🚫 Canceladas"]];
   document.getElementById("filtrosFactura").innerHTML=filtros.map(([id,tx])=>
     `<button class="chip ${filtroFactura===id?"sel":""}" onclick="filtroFactura='${id}';pintarFacturas()">${tx}</button>`).join("");
   document.getElementById("filtrosFacturaSucursal").innerHTML=
@@ -2070,7 +2197,7 @@ function pintarFacturas(){
       <div class="avatar">🧾</div>
       <div><div class="principal">${esc(f.folio)} · ${esc(f.receptor.razonSocial)}</div>
       <div class="detalle">${esc(f.fecha)} · Venta ${esc(f.ventaFolio)} · ${esc(f.sucursalEmoji||"🏪")} ${esc(f.sucursalNombre||"Matriz")} · ${esc(f.receptor.rfc)}</div>
-      <span class="estado ${f.estado}">${f.estado==="cancelada"?"CANCELADA":f.facturamaId?(f.modoTimbrado!=="produccion"?"🧪 SANDBOX":"TIMBRADA"):"TIMBRADA DEMO"}</span></div>
+      <span class="estado ${f.estado}">${f.estado==="cancelada"?"CANCELADA":f.facturamaId?(f.modoTimbrado!=="produccion"?"🧪 MODO PRUEBA":"TIMBRADA"):"DE PRUEBA"}</span></div>
       <div class="importe">${dinero(f.total)}</div></button>`).join(""):
     `<div class="vacio"><div class="grande">📄</div><b>Sin facturas aquí</b>
      Las facturas nacen desde una venta: vende y toca Facturar.</div>`;
@@ -2081,13 +2208,13 @@ function verFactura(id,recien){
   abrirModal(`
     ${recien?`<div class="centrado no-imprimir">${htmlCheck()}</div>
       <div class="ok exito no-imprimir">${f.facturamaId
-        ?(f.modoTimbrado!=="produccion"?"🧪 ¡Timbrada en SANDBOX!<br>UUID real de Facturama, sin validez ante el SAT.":"🧾 ¡Factura timbrada en Facturama!")
-        :"¡Factura generada desde la venta "+esc(f.ventaFolio)+"!<br>Toca 🧪 TIMBRAR EN SANDBOX para probarla en Facturama."}</div>`:""}
+        ?(f.modoTimbrado!=="produccion"?"🧪 ¡Timbrada en modo prueba!<br>Folio de prueba, sin validez ante el SAT.":"🧾 ¡Factura timbrada!")
+        :"¡Factura generada desde la venta "+esc(f.ventaFolio)+"!<br>Toca 🧪 TIMBRAR EN MODO PRUEBA para probarla."}</div>`:""}
     <div class="factura-doc ${recien?"recien":""}">
-      <div class="sello-demo">${f.facturamaId?(f.modoTimbrado!=="produccion"?"SANDBOX":"TIMBRADA"):"DEMO"}</div>
+      <div class="sello-demo">${f.facturamaId?(f.modoTimbrado!=="produccion"?"MODO PRUEBA":"TIMBRADA") :"PRUEBA"}</div>
       <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap">
         <div><h4>FACTURA</h4><div class="detalle">Folio: ${esc(f.folio)} · Venta ${esc(f.ventaFolio)}</div></div>
-        <div class="detalle">Fecha de emisión: ${esc(f.fecha)}<br>UUID: ${esc(f.uuid)}</div>
+        <div class="detalle">Fecha de emisión: ${esc(f.fecha)}<br>Folio fiscal: ${esc(f.uuid)}</div>
       </div>
       <div class="cols">
         <div><b>Emisor</b>
@@ -2134,19 +2261,20 @@ function verFactura(id,recien){
       <div style="display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap">
         <div>${qrDemo("CFDI-DEMO-"+f.uuid+"-"+f.total)}</div>
         <div style="flex:1;min-width:220px">
-          <div class="sello"><b>Sello digital del CFDI (DEMO):</b><br>${esc(f.uuid)}${esc(f.uuid)}</div>
-          <div class="sello"><b>Sello del SAT (DEMO):</b><br>${esc(f.uuid)}${esc(f.uuid)}</div>
-          <div class="sello"><b>Cadena original (DEMO):</b><br>||1.1|${esc(f.uuid)}|${esc(f.fecha)}|DEMO||</div>
+          <div class="sello"><b>Sello digital (prueba):</b><br>${esc(f.uuid)}${esc(f.uuid)}</div>
+          <div class="sello"><b>Sello del SAT (prueba):</b><br>${esc(f.uuid)}${esc(f.uuid)}</div>
+          <div class="sello"><b>Cadena original (prueba):</b><br>||1.1|${esc(f.uuid)}|${esc(f.fecha)}|PRUEBA||</div>
         </div>
       </div>
-      <p class="detalle centrado">Representación impresa de un CFDI 4.0 · ${f.facturamaId?(f.modoTimbrado!=="produccion"?"SANDBOX · sin validez ante el SAT":"Timbrada en Facturama"):"Documento DEMO, sin validez fiscal"}</p>
+      <p class="detalle centrado">Representación impresa de un CFDI 4.0 · ${f.facturamaId?(f.modoTimbrado!=="produccion"?"Modo prueba · sin validez ante el SAT":"Timbrada"):"Documento de prueba, sin validez fiscal"}</p>
     </div>
     ${bloqueFacturama(f)}
     <div class="acciones no-imprimir">
-      ${f.facturamaId?"":`<button class="btn verde" onclick="descargarXml('${f.id}')">⬇️ Descargar XML (DEMO)</button>`}
-      ${r.email?`<a class="btn sec" style="text-decoration:none;display:inline-block" href="mailto:${esc(r.email)}?subject=${encodeURIComponent("Tu factura "+f.folio)}&body=${encodeURIComponent("Hola, tu factura "+f.folio+" por "+dinero(f.total)+" (DEMO).")}">✉️ Enviar por correo</a>`:""}
+      ${f.facturamaId?"":`<button class="btn verde" onclick="descargarXml('${f.id}')">⬇️ Descargar XML de prueba</button>`}
+      ${r.email?`<a class="btn sec" style="text-decoration:none;display:inline-block" href="mailto:${esc(r.email)}?subject=${encodeURIComponent("Tu factura "+f.folio)}&body=${encodeURIComponent("Hola, tu factura "+f.folio+" por "+dinero(f.total)+" (modo prueba).")}">✉️ Enviar por correo</a>`:""}
       <button class="btn sec" onclick="window.print()">🖨️ Imprimir</button>
-      ${f.estado!=="cancelada"&&!f.facturamaId?`<button class="btn rojo" onclick="confirmarCancelarFactura('${f.id}')">Cancelar factura</button>`:""}
+      ${esAdminUI()&&f.estado!=="cancelada"&&!f.facturamaId?`<button class="btn sec" onclick="abrirEditarReceptor('${f.id}')">✏️ Corregir datos</button>
+      <button class="btn rojo" onclick="confirmarCancelarFactura('${f.id}')">Cancelar factura</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cerrar</button>
     </div>`);
 }
@@ -2182,14 +2310,39 @@ ${conceptos}
   document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
+function abrirEditarReceptor(id){
+  const f=facturaDe(id);formEstado={...f.receptor};
+  abrirModal(`<h3>✏️ Corregir datos de quien recibe</h3>
+    <div class="desc">Antes de timbrar. Si ya timbró, se cancela y se hace de nuevo.</div>
+    ${campoForm("Nombre o razón social","razonSocial")}
+    <div class="dos">
+      <div>${campoForm("RFC","rfc",'style="text-transform:uppercase"')}</div>
+      <div>${campoForm("Código postal","cp",'inputmode="numeric" maxlength="5"')}</div>
+    </div>
+    ${campoForm("Correo","email",'inputmode="email"')}
+    <div class="acciones">
+      <button class="btn sec" onclick="verFactura('${id}')">Cancelar</button>
+      <button class="btn verde" onclick="guardarEditarReceptor('${id}')">💾 Guardar</button>
+    </div>`);
+}
+function guardarEditarReceptor(id){
+  const f=facturaDe(id);
+  f.receptor={...f.receptor,
+    razonSocial:String(formEstado.razonSocial||"").trim(),
+    rfc:String(formEstado.rfc||"").trim().toUpperCase(),
+    cp:String(formEstado.cp||"").trim(),
+    email:String(formEstado.email||"").trim()};
+  guardar();pintarTodo();verFactura(id);
+}
 function confirmarCancelarFactura(id){
   abrirModal(`<h3>¿Cancelar esta factura?</h3>
     <div class="desc">Queda en el historial como cancelada y la venta podrá facturarse de nuevo. No se borra.</div>
+    ${chipsMotivo(`confirmarCancelarFactura('${id}')`)}
     <div class="acciones"><button class="btn sec" onclick="verFactura('${id}')">No, volver</button>
     <button class="btn rojo" onclick="cancelarFactura('${id}')">Sí, cancelar</button></div>`);
 }
 function cancelarFactura(id){
-  const f=facturaDe(id);f.estado="cancelada";
+  const f=facturaDe(id);f.estado="cancelada";f.motivoCancelacion=motivoCancelacion;
   const v=ventaDe(f.ventaId);
   if(v&&v.facturaId===id){v.facturada=false;v.facturaId=null;}
   guardar();cerrarModal();pintarTodo();
@@ -2208,7 +2361,7 @@ function pintarCatalogo(){
       ${datos.sucursales.length?`<div class="sucursales-grid">${datos.sucursales.map(su=>`
         <button class="tarjeta-sucursal ${actual&&actual.id===su.id?"actual":""} ${su.activa===false?"inactiva":""}"
           onclick="abrirSucursal('${su.id}')">
-          <span class="emoji-suc" style="background:${esc(su.colorSuave||"#e3eff8")}">${esc(su.emoji||"🏪")}</span>
+          <span class="emoji-suc" style="background:${colorSeguro(su.colorSuave)}">${esc(su.emoji||"🏪")}</span>
           <div class="nombre-suc">${esc(su.nombre)} ${actual&&actual.id===su.id?"✅":""}</div>
           <div class="detalle">${esc([su.direccion,su.telefono,su.cp?"CP "+su.cp:""].filter(Boolean).join(" · ")||"Sin dirección")}</div>
           <div class="detalle"><b>Hoy: ${dinero(vendidoHoySucursal(su.id))}</b>${su.activa===false?" · ⏸️ Desactivada":""}</div>
@@ -2280,7 +2433,7 @@ function abrirCliente(id,volverA){
         onclick="formEstado.uso='${clave}';marcarChips('chipsUso','data-uso','${clave}')">${clave} · ${nombre}</button>`).join("")}</div>
     <div id="errorForm"></div>
     <div class="acciones">
-      ${id?`<button class="btn rojo" onclick="borrarCliente('${id}')">Eliminar</button>`:""}
+      ${id?`<button class="btn rojo" onclick="confirmarEliminar('cliente','${id}')">🗑️ Eliminar</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cancelar</button>
       <button class="btn verde" onclick="guardarCliente('${id||""}','${volverA||""}')">Guardar</button>
     </div>`);
@@ -2300,6 +2453,16 @@ function guardarCliente(id,volverA){
   guardar();pintarTodo();
   if(volverA==="pago"&&pago)pintarPago();
   else{cerrarModal();if(volverA==="venta")pintarCarrito();}
+}
+function confirmarEliminar(tipo,id){
+  const nombres={cliente:clienteDe(id)?.nombre,producto:productoDe(id)?.nombre,cuenta:cuentaDe(id)?.nombre};
+  const fn={cliente:"borrarCliente",producto:"borrarProducto",cuenta:"borrarCuenta"}[tipo];
+  abrirModal(`<h3>🗑️ ¿Eliminar «${esc(nombres[tipo]||"")}»?</h3>
+    <div class="desc">Se quita del catálogo. Las ventas ya hechas conservan su historial.</div>
+    <div class="acciones">
+      <button class="btn sec" onclick="cerrarModal()">No, volver</button>
+      <button class="btn rojo" onclick="${fn}('${id}')">Sí, eliminar</button>
+    </div>`);
 }
 function borrarCliente(id){
   if(datos.ventas.some(v=>v.clienteId===id&&v.estado!=="cancelada")){
@@ -2343,7 +2506,7 @@ function abrirProducto(id){
     </div>
     <div id="errorForm"></div>
     <div class="acciones">
-      ${id?`<button class="btn rojo" onclick="borrarProducto('${id}')">Eliminar</button>`:""}
+      ${id?`<button class="btn rojo" onclick="confirmarEliminar('producto','${id}')">🗑️ Eliminar</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cancelar</button>
       <button class="btn verde" onclick="guardarProducto('${id||""}')">Guardar</button>
     </div>`);
@@ -2386,7 +2549,7 @@ function abrirCuenta(id,volverA){
     </div>
     <div id="errorForm"></div>
     <div class="acciones">
-      ${id?`<button class="btn rojo" onclick="borrarCuenta('${id}')">Eliminar</button>`:""}
+      ${id?`<button class="btn rojo" onclick="confirmarEliminar('cuenta','${id}')">🗑️ Eliminar</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cancelar</button>
       <button class="btn verde" onclick="guardarCuenta('${id||""}','${volverA||""}')">Guardar</button>
     </div>`);
@@ -2521,6 +2684,13 @@ function guardarCotizacion(){
   const items=itemsCarrito();if(!items.length)return;
   const cliente=clienteDe(pos.clienteId);const sucursal=sucursalActual();
   const t=desglose(items);
+  if(pos.cotizacionEditandoId){
+    const c=datos.cotizaciones.find(x=>x.id===pos.cotizacionEditandoId);
+    if(c)Object.assign(c,{clienteId:pos.clienteId,clienteNombre:cliente?cliente.nombre:"",
+      sucursalId:sucursal?sucursal.id:null,sucursalNombre:sucursal?sucursal.nombre:"Matriz",
+      sucursalEmoji:sucursal?sucursal.emoji||"🏪":"🏪",items,subtotal:t.subtotal,iva:t.iva,total:t.total});
+    guardar();pos=nuevoPos();carritoAbierto=false;pintarTodo();ir("cotizaciones");return;
+  }
   datos.cotizaciones.push({id:uid(),folio:"C-"+String(datos.folioCotizacion++).padStart(4,"0"),
     fecha:hoy(),creada:Date.now(),estado:"abierta",
     clienteId:pos.clienteId,clienteNombre:cliente?cliente.nombre:"",
@@ -2553,7 +2723,9 @@ function verCotizacion(id){
       <div class="r total"><span>Total</span><span>${dinero(c.total)}</span></div></div>
     <div class="acciones">
       ${c.estado==="abierta"?`<button class="btn verde" onclick="convertirCotizacion('${c.id}')">🛒 Convertir en venta</button>
-      <button class="btn rojo" onclick="cancelarCotizacion('${c.id}')">Cancelar</button>`:""}
+      <button class="btn sec" onclick="editarCotizacion('${c.id}')">✏️ Editar</button>
+      <button class="btn rojo" onclick="confirmarCancelarCotizacion('${c.id}')">Cancelar</button>`:""}
+      ${esAdminUI()?`<button class="btn rojo" onclick="confirmarBorrarCotizacion('${c.id}')">🗑️ Eliminar</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cerrar</button></div>`);
 }
 function convertirCotizacion(id){
@@ -2563,6 +2735,29 @@ function convertirCotizacion(id){
   if(c.sucursalId&&sucursalDe(c.sucursalId))datos.sucursalActualId=c.sucursalId;
   c.estado="convertida";guardar();cerrarModal();ir("vender");
 }
+function editarCotizacion(id){
+  const c=datos.cotizaciones.find(x=>x.id===id);if(!c)return;
+  pos=nuevoPos();pos.clienteId=c.clienteId;pos.cotizacionEditandoId=id;
+  c.items.forEach(it=>{if(productoDe(it.productoId))pos.items[it.productoId]=it.cantidad;});
+  if(c.sucursalId&&sucursalDe(c.sucursalId))datos.sucursalActualId=c.sucursalId;
+  cerrarModal();ir("vender");
+}
+function confirmarCancelarCotizacion(id){
+  abrirModal(`<h3>¿Cancelar esta cotización?</h3>
+    <div class="desc">Queda en el historial como cancelada.</div>
+    <div class="acciones"><button class="btn sec" onclick="verCotizacion('${id}')">No, volver</button>
+    <button class="btn rojo" onclick="cancelarCotizacion('${id}')">Sí, cancelar</button></div>`);
+}
+function confirmarBorrarCotizacion(id){
+  abrirModal(`<h3>🗑️ ¿Eliminar esta cotización?</h3>
+    <div class="desc">Se quita de la lista. Esto no se puede deshacer.</div>
+    <div class="acciones"><button class="btn sec" onclick="verCotizacion('${id}')">No, volver</button>
+    <button class="btn rojo" onclick="borrarCotizacion('${id}')">Sí, eliminar</button></div>`);
+}
+function borrarCotizacion(id){
+  datos.cotizaciones=datos.cotizaciones.filter(c=>c.id!==id);
+  guardar();cerrarModal();pintarTodo();
+}
 function cancelarCotizacion(id){
   const c=datos.cotizaciones.find(x=>x.id===id);if(c)c.estado="cancelada";
   guardar();cerrarModal();pintarTodo();
@@ -2571,7 +2766,7 @@ function cancelarCotizacion(id){
 /* ===== Devoluciones ===== */
 let devEstado=null;
 function cantidadDevuelta(ventaId,productoId){
-  return datos.devoluciones.filter(d=>d.ventaId===ventaId)
+  return datos.devoluciones.filter(d=>d.ventaId===ventaId&&d.estado!=="cancelada")
     .reduce((a,d)=>a+d.items.filter(i=>i.productoId===productoId)
       .reduce((x,i)=>x+i.cantidad,0),0);
 }
@@ -2638,7 +2833,7 @@ function pintarDevoluciones(){
   const el=document.getElementById("listaDevoluciones");if(!el)return;
   const lista=[...datos.devoluciones].sort((a,b)=>b.creada-a.creada);
   el.innerHTML=lista.length?lista.map(d=>`
-    <button class="item" onclick="verVenta('${d.ventaId}')">
+    <button class="item" onclick="verDevolucion('${d.id}')">
       <div class="avatar">↩️</div>
       <div><div class="principal">${esc(d.folio)} · Venta ${esc(d.ventaFolio)}</div>
       <div class="detalle">${esc(d.fecha)} · ${esc(d.sucursalEmoji||"🏪")} ${esc(d.sucursalNombre||"Matriz")} · ${esc(d.motivo)} · ${d.items.map(i=>esc(i.nombre)+" ×"+i.cantidad).join(", ")}</div></div>
@@ -2647,11 +2842,54 @@ function pintarDevoluciones(){
      Abre una venta y toca ↩️ Devolver.</div>`;
 }
 
+function verDevolucion(id){
+  const d=datos.devoluciones.find(x=>x.id===id);if(!d)return;
+  abrirModal(`<h3>↩️ ${esc(d.folio)} · ${dinero(d.monto)}</h3>
+    <div class="desc">Venta ${esc(d.ventaFolio)} · ${esc(d.fecha)} · ${esc(d.motivo)}
+    ${d.estado==="cancelada"?"<br>🚫 Cancelada: el stock se volvió a descontar.":""}</div>
+    ${d.items.map(i=>`<div class="linea"><div class="info"><b>${esc(i.nombre)}</b>
+      <span>${dinero(i.precio)} × ${i.cantidad}</span></div>
+      <div class="suma">${dinero(i.importe)}</div></div>`).join("")}
+    <div class="acciones">
+      <button class="btn sec" onclick="verVenta('${d.ventaId}')">Ver la venta</button>
+      ${esAdminUI()&&d.estado!=="cancelada"?`<button class="btn rojo" onclick="confirmarCancelarDevolucion('${d.id}')">Cancelar devolución</button>`:""}
+      <button class="btn sec" onclick="cerrarModal()">Cerrar</button>
+    </div>`);
+}
+function confirmarCancelarDevolucion(id){
+  abrirModal(`<h3>¿Cancelar esta devolución?</h3>
+    <div class="desc">El stock se vuelve a descontar y queda en el historial como cancelada.</div>
+    <div class="acciones"><button class="btn sec" onclick="verDevolucion('${id}')">No, volver</button>
+    <button class="btn rojo" onclick="cancelarDevolucion('${id}')">Sí, cancelar</button></div>`);
+}
+function cancelarDevolucion(id){
+  const d=datos.devoluciones.find(x=>x.id===id);if(!d||d.estado==="cancelada")return;
+  d.items.forEach(it=>{
+    const p=productoDe(it.productoId);
+    if(p&&p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)p.stock-=it.cantidad;
+  });
+  const v=ventaDe(d.ventaId);
+  if(v){
+    v.devueltoTotal=Math.max(0,r2((v.devueltoTotal||0)-d.monto));
+    if(v.estado==="credito")v.saldo=r2(v.saldo+d.monto);
+  }
+  d.estado="cancelada";
+  guardar();pintarTodo();verDevolucion(id);
+}
+
 /* ===== Ajustes / emisor y escáner ===== */
 function abrirAjustes(){
+  if(!esAdminUI()){
+    abrirModal(`<div class="centrado"><div style="font-size:52px">🔐</div>
+      <h3>Solo administradores</h3>
+      <div class="desc">Tu rol de cajero puede vender, cobrar y facturar.
+      Los ajustes los cambia un administrador.</div></div>
+      <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Entendido</button></div>`);
+    return;
+  }
   formEstado={...datos.emisor};
   abrirModal(`<h3>⚙️ Ajustes</h3>
-    <div class="desc">Datos del emisor para facturar. Para sandbox usa el RFC de prueba EKU9003173C9.</div>
+    <div class="desc">Datos de quien factura. En modo prueba se usa el RFC de prueba EKU9003173C9.</div>
     ${tarjetaFacturama()}
     ${campoForm("Razón social del emisor","razonSocial")}
     <div class="dos">
@@ -2662,6 +2900,18 @@ function abrirAjustes(){
     <div class="chips" id="chipsRegimenEmisor">${REGIMENES.map(([clave,nombre])=>
       `<button class="chip ${formEstado.regimen===clave?"sel":""}" data-reg="${clave}"
         onclick="formEstado.regimen='${clave}';marcarChips('chipsRegimenEmisor','data-reg','${clave}')">${clave} · ${nombre}</button>`).join("")}</div>
+    ${backend.activo&&backend.usuario?`<div class="acciones">
+      <button class="btn sec" onclick="abrirUsuarios()">👥 Usuarios y roles</button>
+      <button class="btn sec" onclick="abrirRespaldos()">💾 Respaldos</button>
+      <button class="btn sec" onclick="abrirAuditoria()">🕵️ Auditoría</button>
+    </div>`:""}
+    <div class="aviso">🗑️ <b>Zona de peligro.</b> Borra ventas, facturas, clientes,
+      productos, sucursales y todo lo del negocio, como empezar de cero.
+      Tu usuario y tu contraseña se quedan, para que puedas seguir entrando.
+      <div class="acciones">
+        <button class="btn rojo" onclick="abrirBorrarTodo()">🗑️ Borrar todos los datos</button>
+      </div>
+    </div>
     <div class="acciones">
       <button class="btn sec" onclick="cerrarModal();catalogo='sucursales';ir('catalogos')">🏪 Sucursales</button>
       <button class="btn sec" onclick="cerrarModal()">Cancelar</button>
@@ -2669,8 +2919,8 @@ function abrirAjustes(){
     </div>`);
 }
 function guardarAjustes(){
-  datos.emisor={razonSocial:String(formEstado.razonSocial||"ESTEBAN · EMISOR DEMO").trim(),
-    rfc:String(formEstado.rfc||"DEMO010101000").trim().toUpperCase(),
+  datos.emisor={razonSocial:String(formEstado.razonSocial||"ESTEBAN").trim(),
+    rfc:String(formEstado.rfc||"").trim().toUpperCase(),
     regimen:formEstado.regimen||"616",cp:String(formEstado.cp||"").trim()};
   guardar();cerrarModal();pintarTodo();
 }
@@ -2751,7 +3001,7 @@ async function iniciarBackend(){
   try{est=await api("estado");}catch(e){return;} // sin servidor: DEMO local
   backend.csrf=est.csrf||"";
   if(!est.config||!est.conexion){
-    pintarSync("💾 Modo demo en este navegador");
+    pintarSync("💾 Guardado en este equipo");
     return;
   }
   backend.activo=true;
@@ -2763,7 +3013,7 @@ async function iniciarBackend(){
   abrirLogin(!est.hayUsuarios);
 }
 async function cargarDesdeBackend(){
-  pintarSync("☁️ Cargando desde MariaDB…");
+  pintarSync("☁️ Cargando…");
   try{
     const r=await api("datos");
     backend.version=r.version||0;
@@ -2772,10 +3022,11 @@ async function cargarDesdeBackend(){
       // Reaplica migración de campos por si el estado es de una versión anterior.
       datos.sucursales=datos.sucursales||[];datos.cotizaciones=datos.cotizaciones||[];
       datos.devoluciones=datos.devoluciones||[];datos.abonos=datos.abonos||[];
-      datos.emisor=datos.emisor||{razonSocial:"ESTEBAN · EMISOR DEMO",rfc:"DEMO010101000",regimen:"616",cp:""};
+      datos.emisor=datos.emisor||{razonSocial:"ESTEBAN",rfc:"",regimen:"616",cp:""};
       localStorage.setItem(CLAVE,JSON.stringify(datos));
+      aplicarRolUI();
       pintarTodo();
-      pintarSync("☁️ Guardado en MariaDB","ok");
+      pintarSync("☁️ Guardado","ok");
       cargarFacturamaEstado();
     }else{
       // Base vacía: sube lo que haya en este navegador como estado inicial.
@@ -2783,12 +3034,12 @@ async function cargarDesdeBackend(){
       cargarFacturamaEstado();
     }
   }catch(e){
-    pintarSync("⚠️ Sin conexión · guardado en este navegador","aviso");
+    pintarSync("⚠️ Sin conexión, se guarda al volver","aviso");
   }
 }
 function programarSync(){
   if(!backend.activo||!backend.usuario)return;
-  pintarSync("⏳ Guardando en MariaDB…");
+  pintarSync("⏳ Guardando…");
   clearTimeout(backend.temporizador);
   backend.temporizador=setTimeout(sincronizarAhora,600);
 }
@@ -2799,19 +3050,25 @@ async function sincronizarAhora(){
   try{
     const r=await api("datos",{method:"POST",body:{datos:datos,version:backend.version}});
     backend.version=r.version;
-    pintarSync("☁️ Guardado en MariaDB","ok");
+    pintarSync("☁️ Guardado","ok");
   }catch(e){
     if(e&&e.status===409){
       await cargarDesdeBackend();
       abrirModal(`<div class="centrado"><div style="font-size:52px">☁️</div>
         <h3>Datos actualizados</h3>
-        <div class="desc">Otra pantalla guardó cambios. Ya cargué la versión más reciente de MariaDB.</div></div>
+        <div class="desc">Otra pantalla guardó cambios. Ya cargué la versión más reciente.</div></div>
+        <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Entendido</button></div>`);
+    }else if(e&&e.status===403){
+      await cargarDesdeBackend();
+      abrirModal(`<div class="centrado"><div style="font-size:52px">🔐</div>
+        <h3>Eso no lo puede tu rol</h3>
+        <div class="desc">${esc(e.error||"Pide ayuda a un administrador.")}</div></div>
         <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Entendido</button></div>`);
     }else if(e&&e.status===401){
       backend.usuario=null;pintarSync("🔐 Inicia sesión");
       abrirLogin(false);
     }else{
-      pintarSync("⚠️ Sin conexión · guardado en este navegador","aviso");
+      pintarSync("⚠️ Sin conexión, se guarda al volver","aviso");
     }
   }
   backend.sincronizando=false;
@@ -2824,32 +3081,31 @@ async function cargarFacturamaEstado(){
   try{
     const r=await api("facturama_estado");
     backend.facturama={configurado:!!r.configurado,modo:r.modo||"sandbox",cargado:true};
+    const badge=document.getElementById("badgePrueba");
+    if(badge)badge.style.display=(backend.facturama.configurado&&backend.facturama.modo==="produccion")?"none":"";
   }catch(e){backend.facturama={configurado:false,modo:"sandbox",cargado:true};}
 }
 function tarjetaFacturama(){
   const f=backend.facturama;
   if(!backend.activo||!backend.usuario)
-    return `<div class="aviso">🧪 <b>Facturama:</b> inicia sesión con MariaDB para conectar el timbrado sandbox.</div>`;
+    return `<div class="aviso">🧾 <b>Timbrado:</b> inicia sesión para conectar el timbrado en modo prueba.</div>`;
   if(f.configurado&&f.modo==="sandbox")
-    return `<div class="ok">🧪 <b>Facturama conectado en SANDBOX.</b><br>
-      En cada factura verás el botón «🧪 TIMBRAR EN SANDBOX». Es prueba real contra Facturama,
-      pero <b>sin validez ante el SAT</b>. En sandbox el emisor debe ser el RFC de prueba
-      <b>EKU9003173C9</b> con su CSD registrado en tu cuenta dev.</div>`;
+    return `<div class="ok">🧾 <b>Timbrado conectado en modo prueba.</b><br>
+      En cada factura verás el botón «🧪 TIMBRAR EN MODO PRUEBA». Es una prueba real,
+      pero <b>sin validez ante el SAT</b>. En modo prueba quien factura debe ser el RFC de prueba
+      <b>EKU9003173C9</b> con sus sellos de prueba registrados.</div>`;
   if(f.configurado)
-    return `<div class="aviso">🧾 <b>Facturama en PRODUCCIÓN.</b> Timbrar aquí sí tiene validez fiscal.
-      Revisa datos del emisor y CSD antes de timbrar.</div>`;
-  return `<div class="aviso">🧪 <b>Facturama: falta conectar.</b><br>
-    1. Crea tu cuenta gratuita en <b>dev.facturama.mx</b>.<br>
-    2. Registra ahí el CSD de prueba (RFC EKU9003173C9).<br>
-    3. Pon <b>facturama_usuario</b> y <b>facturama_password</b> en el config.php fuera de public_html
-    (modo sandbox). Nunca en esta pantalla ni en GitHub.</div>`;
+    return `<div class="ok">🧾 <b>Timbrado activo.</b> Timbrar aquí sí tiene validez fiscal ante el SAT.
+      Revisa los datos de quien factura y sus sellos antes de timbrar.</div>`;
+  return `<div class="aviso">🧾 <b>Timbrado: falta conectar.</b><br>
+    Pide a quien instaló el sistema que conecte el timbrado en modo prueba.
+    En cuanto esté, aquí dirá «Conectado en modo prueba».</div>`;
 }
 function explicarFacturama(){
   abrirModal(`<div class="centrado"><div style="font-size:52px">🧪</div>
-    <h3>Falta conectar Facturama</h3>
-    <div class="desc">Crea tu cuenta gratuita en <b>dev.facturama.mx</b>, registra el CSD de prueba
-    (RFC EKU9003173C9) y pon el usuario y la contraseña en el <b>config.php fuera de public_html</b>.
-    En cuanto estén, este botón timbra en sandbox, sin validez ante el SAT.</div></div>
+    <h3>Falta conectar el timbrado</h3>
+    <div class="desc">Pide a quien instaló el sistema que conecte el timbrado en modo prueba.
+    En cuanto esté, este botón timbra en modo prueba, sin validez ante el SAT.</div></div>
     <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Entendido</button></div>`);
 }
 function bloqueFacturama(f){
@@ -2858,35 +3114,50 @@ function bloqueFacturama(f){
     const sandbox=f.modoTimbrado!=="produccion";
     const cancelada=f.estadoTimbrado&&f.estadoTimbrado.indexOf("cancelada")===0;
     return `<div class="${cancelada?"aviso":"ok"} no-imprimir">
-      ${sandbox?"🧪 <b>SANDBOX · sin validez ante el SAT</b>":"🧾 <b>Timbrada en Facturama</b>"}<br>
-      UUID: <b>${esc(f.uuid)}</b>${f.fechaTimbrado?`<br>Timbrada: ${esc(f.fechaTimbrado)}`:""}
-      ${cancelada?"<br>🚫 Cancelada en Facturama (motivo 02).":""}</div>
+      ${sandbox?"🧪 <b>Modo prueba · sin validez ante el SAT</b>":"🧾 <b>Timbrada</b>"}<br>
+      Folio fiscal: <b>${esc(f.uuid)}</b>${f.fechaTimbrado?`<br>Timbrada: ${esc(f.fechaTimbrado)}`:""}
+      ${cancelada?"<br>🚫 Cancelada (motivo 02).":""}</div>
     <div class="acciones no-imprimir">
-      <button class="btn verde" onclick="descargarFacturama('${f.id}','xml')">⬇️ XML de Facturama</button>
-      <button class="btn sec" onclick="descargarFacturama('${f.id}','pdf')">⬇️ PDF de Facturama</button>
-      ${!cancelada?`<button class="btn rojo" onclick="confirmarCancelarFacturama('${f.id}')">🚫 Cancelar en ${sandbox?"sandbox":"Facturama"}</button>`:""}
+      <button class="btn verde" onclick="descargarFacturama('${f.id}','xml')">⬇️ Descargar XML</button>
+      <button class="btn sec" onclick="descargarFacturama('${f.id}','pdf')">⬇️ Descargar PDF</button>
+      ${esAdminUI()&&!cancelada?`<button class="btn rojo" onclick="confirmarCancelarFacturama('${f.id}')">🚫 Cancelar factura</button>`:""}
     </div>`;
   }
   if(f.estado==="cancelada")return "";
   if(!backend.activo||!backend.usuario||!fm.configurado)
     return `<div class="no-imprimir">
-      <button class="btn-gigante" onclick="explicarFacturama()">🧪 TIMBRAR EN SANDBOX</button>
-      <div class="desc centrado">Falta conectar Facturama: toca el botón y te digo qué falta.</div></div>`;
+      <button class="btn-gigante" onclick="explicarFacturama()">🧪 TIMBRAR EN MODO PRUEBA</button>
+      <div class="desc centrado">Falta conectar el timbrado: toca el botón y te digo qué falta.</div></div>`;
   const sandbox=fm.modo!=="produccion";
   const rfcEmisor=String((f.emisor||datos.emisor).rfc||"").toUpperCase();
   return `<div class="no-imprimir">
-    <button class="btn-gigante" ${f.timbrando?"disabled":""} onclick="timbrarFacturama('${f.id}')">
-      ${f.timbrando?"⏳ Timbrando…":sandbox?"🧪 TIMBRAR EN SANDBOX":"🧾 TIMBRAR EN FACTURAMA"}</button>
-    ${sandbox?`<div class="desc centrado">Prueba real contra Facturama sandbox · <b>sin validez ante el SAT</b></div>`:""}
-    ${sandbox&&rfcEmisor!=="EKU9003173C9"?`<div class="aviso">⚠️ En sandbox el emisor debe ser el RFC de prueba
-      <b>EKU9003173C9</b> con su CSD en tu cuenta dev. Ponlo en ⚙️ Ajustes o Facturama lo rechazará.</div>`:""}
+    <button class="btn-gigante" ${f.timbrando?"disabled":""} onclick="${sandbox?`timbrarFacturama('${f.id}')`:`confirmarTimbrarProduccion('${f.id}')`}">
+      ${f.timbrando?"⏳ Timbrando…":sandbox?"🧪 TIMBRAR EN MODO PRUEBA":"🧾 TIMBRAR FACTURA"}</button>
+    ${sandbox?`<div class="desc centrado">Prueba real · <b>sin validez ante el SAT</b></div>`:""}
+    ${sandbox&&rfcEmisor!=="EKU9003173C9"?`<div class="aviso">⚠️ En modo prueba quien factura debe ser el RFC de prueba
+      <b>EKU9003173C9</b> con sus sellos de prueba. Ponlo en ⚙️ Ajustes o se rechazará.</div>`:""}
     <div id="errorFacturama"></div></div>`;
 }
-async function timbrarFacturama(id){
+function confirmarTimbrarProduccion(id){
+  if(!esAdminUI()){
+    abrirModal(`<div class="centrado"><div style="font-size:52px">🔐</div>
+      <h3>Solo administradores</h3>
+      <div class="desc">Timbrar de verdad tiene validez fiscal y lo hace un administrador.</div></div>
+      <div class="acciones"><button class="btn verde" onclick="verFactura('${id}')">Volver</button></div>`);
+    return;
+  }
+  abrirModal(`<h3>⚠️ Timbrar de verdad</h3>
+    <div class="desc">Esto sí tiene <b>validez fiscal ante el SAT</b> y consume un folio real.
+    Revisa emisor, receptor y total antes de confirmar.</div>
+    <div class="acciones"><button class="btn sec" onclick="verFactura('${id}')">No, volver</button>
+    <button class="btn rojo" onclick="timbrarFacturama('${id}',true)">Sí, timbrar de verdad</button></div>`);
+}
+async function timbrarFacturama(id,confirmacionProduccion){
   const f=facturaDe(id);if(!f||f.facturamaId||f.timbrando)return;
   f.timbrando=true;verFactura(id);
   try{
-    const r=await api("facturama_timbrar",{method:"POST",body:{factura:f,emisor:datos.emisor}});
+    const r=await api("facturama_timbrar",{method:"POST",body:{factura:f,emisor:datos.emisor,
+      confirmacionProduccion:!!confirmacionProduccion}});
     f.facturamaId=r.facturamaId;f.uuid=r.uuid;f.modoTimbrado=r.modo;
     f.estadoTimbrado=r.estadoTimbrado;
     f.fechaTimbrado=new Date().toLocaleString("es-MX",{timeZone:"America/Mexico_City"});
@@ -2895,7 +3166,7 @@ async function timbrarFacturama(id){
   }catch(e){
     delete f.timbrando;verFactura(id);
     const caja=document.getElementById("errorFacturama");
-    if(caja)caja.innerHTML=`<div class="aviso">${esc((e&&e.error)||"No se pudo timbrar en Facturama. Inténtalo otra vez.")}</div>`;
+    if(caja)caja.innerHTML=`<div class="aviso">${esc((e&&e.error)||"No se pudo timbrar. Inténtalo otra vez.")}</div>`;
   }
 }
 async function descargarFacturama(id,formato){
@@ -2907,7 +3178,7 @@ async function descargarFacturama(id,formato){
     for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
     const url=URL.createObjectURL(new Blob([bytes],{type:r.contentType}));
     const a=document.createElement("a");a.href=url;
-    a.download="factura-"+f.folio+(f.modoTimbrado!=="produccion"?"-SANDBOX":"")+"."+formato;
+    a.download="factura-"+f.folio+(f.modoTimbrado!=="produccion"?"-PRUEBA":"")+"."+formato;
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),2000);
   }catch(e){
@@ -2918,9 +3189,9 @@ async function descargarFacturama(id,formato){
 }
 function confirmarCancelarFacturama(id){
   const f=facturaDe(id);const sandbox=f.modoTimbrado!=="produccion";
-  abrirModal(`<h3>¿Cancelar en ${sandbox?"sandbox":"Facturama"}?</h3>
-    <div class="desc">Se cancela en Facturama con motivo 02 (errores sin relación).
-    ${sandbox?"Es sandbox: no tiene efecto ante el SAT.":"Ojo: en producción sí tiene efecto fiscal."}
+  abrirModal(`<h3>¿Cancelar esta factura?</h3>
+    <div class="desc">Se cancela con motivo 02 (errores sin relación).
+    ${sandbox?"Es modo prueba: no tiene efecto ante el SAT.":"Ojo: sí tiene efecto fiscal ante el SAT."}
     La factura queda en el historial y la venta podrá facturarse de nuevo.</div>
     <div class="acciones"><button class="btn sec" onclick="verFactura('${id}')">No, volver</button>
     <button class="btn rojo" onclick="cancelarFacturama('${id}')">Sí, cancelar</button></div>`);
@@ -2948,7 +3219,7 @@ function abrirLogin(crearAdmin){
 }
 function cerrarLogin(){
   cerrarModal();
-  pintarSync("🔐 Inicia sesión para guardar en MariaDB");
+  pintarSync("🔐 Inicia sesión para guardar");
   const entrar=document.getElementById("btnEntrar");
   if(entrar)entrar.style.display="";
 }
@@ -2956,15 +3227,15 @@ function pintarLogin(error){
   const crear=loginEstado.crearAdmin;
   abrirModal(`<div class="login-emoji">${crear?"👑":"🔐"}</div>
     <h3 class="centrado">${crear?"Crea tu usuario administrador":"Hola, inicia sesión"}</h3>
-    <div class="desc centrado">${crear?"Es la primera vez. Este usuario manda en el sistema.":"Tus ventas se guardan en MariaDB, seguras y en todas tus sucursales."}</div>
+    <div class="desc centrado">${crear?"Es la primera vez. Este usuario manda en el sistema.":"Tus ventas se guardan seguras y en todas tus sucursales."}</div>
     ${crear?`<label class="campo">Tu nombre</label>
       <input class="campo" autocomplete="name" value="${esc(loginEstado.nombre)}" oninput="loginEstado.nombre=this.value">`:""}
     <label class="campo">Correo</label>
-    <input class="campo" type="email" autocomplete="username" value="${esc(loginEstado.correo)}" oninput="loginEstado.correo=this.value">
-    <label class="campo">Contraseña${crear?" (mínimo 8 caracteres)":""}</label>
-    <input class="campo" type="password" autocomplete="${crear?"new-password":"current-password"}"
-      value="${esc(loginEstado.clave)}" oninput="loginEstado.clave=this.value"
-      onkeydown="if(event.key==='Enter')enviarLogin()">
+    <input class="campo" type="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="email" value="${esc(loginEstado.correo)}" oninput="loginEstado.correo=this.value">
+    ${campoClave({id:"claveLogin",etiqueta:"Contraseña",valor:loginEstado.clave,
+      autocomplete:crear?"new-password":"current-password",
+      oninput:"loginEstado.clave=this.value",enter:"enviarLogin()",
+      ayuda:crear?"Mínimo 10 caracteres, con letras y números. Toca el 👁️ para verla mientras escribes.":"Toca el 👁️ para verla mientras escribes."})}
     <div id="errorLogin">${error?`<div class="aviso">${esc(error)}</div>`:""}</div>
     <div class="pie-modal no-imprimir">
       <button class="btn-gigante" onclick="enviarLogin()">${crear?"👑 CREAR Y ENTRAR":"🚀 ENTRAR"}</button>
@@ -2987,8 +3258,238 @@ async function enviarLogin(){
 async function salirBackend(){
   try{await api("logout",{method:"POST",body:{}});}catch(e){}
   backend.usuario=null;
+  aplicarRolUI();
   pintarSync("🔐 Inicia sesión");
   abrirLogin(false);
+}
+
+/* ===== Borrar todos los datos (zona de peligro, solo admin) ===== */
+let borrarTodoTexto="";
+function abrirBorrarTodo(){
+  borrarTodoTexto="";
+  abrirModal(`<h3>🗑️ Borrar todos los datos</h3>
+    <div class="desc">Se borra <b>todo lo del negocio</b>: ventas, facturas, clientes,
+    productos, sucursales, cuentas, cotizaciones, devoluciones y puntos.
+    El sistema queda vacío, como nuevo, y los folios empiezan desde 1.<br><br>
+    ✅ <b>Tu usuario y tu contraseña se quedan</b>, para que puedas seguir entrando.<br>
+    💾 Antes de borrar se guarda un respaldo: lo puedes restaurar en
+    ⚙️ Ajustes → 💾 Respaldos si te arrepientes.</div>
+    <label class="campo" for="textoBorrar">Para continuar, escribe BORRAR</label>
+    <input class="campo" id="textoBorrar" autocomplete="off" autocapitalize="characters"
+      autocorrect="off" spellcheck="false" placeholder="BORRAR"
+      oninput="borrarTodoTexto=this.value;document.getElementById('btnBorrarTodo').disabled=this.value.trim()!=='BORRAR'">
+    <div class="acciones">
+      <button class="btn sec" onclick="abrirAjustes()">No, volver</button>
+      <button class="btn rojo" id="btnBorrarTodo" disabled onclick="confirmarBorrarTodo()">Continuar</button>
+    </div>`);
+}
+function confirmarBorrarTodo(){
+  if(borrarTodoTexto.trim()!=="BORRAR")return;
+  abrirModal(`<div class="centrado"><div style="font-size:52px">🗑️</div>
+    <h3>¿Seguro? Se borra todo</h3>
+    <div class="desc">Última confirmación. Queda el respaldo previo en
+    ⚙️ Ajustes → 💾 Respaldos, y tu usuario se conserva.</div></div>
+    <div class="acciones">
+      <button class="btn sec" onclick="abrirBorrarTodo()">No, volver</button>
+      <button class="btn rojo" onclick="borrarTodo()">Sí, borrar todo</button>
+    </div>`);
+}
+async function borrarTodo(){
+  try{
+    if(backend.activo&&backend.usuario){
+      const r=await api("borrar_todo",{method:"POST",body:{confirmacion:"BORRAR"}});
+      datos=r.datos;backend.version=r.version;
+    }else{
+      datos={clientes:[],productos:[],cuentas:[],ventas:[],facturas:[],abonos:[],
+        sucursales:[],cotizaciones:[],devoluciones:[],folioVenta:1,folioFactura:1,
+        folioCotizacion:1,folioDevolucion:1,sucursalActualId:null,
+        emisor:{razonSocial:"ESTEBAN",rfc:"",regimen:"616",cp:""}};
+    }
+    pos=nuevoPos();pago=null;
+    localStorage.setItem(CLAVE,JSON.stringify(datos));
+    pintarTodo();ir("inicio");
+    abrirModal(`<div class="centrado">${htmlCheck()}
+      <h3>Listo, sistema como nuevo</h3>
+      <div class="desc">Todo quedó vacío y los folios empiezan desde 1.
+      Crea tu primera sucursal o carga el ejemplo para practicar.
+      El respaldo previo quedó en ⚙️ Ajustes → 💾 Respaldos.</div></div>
+      <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Empezar</button></div>`);
+  }catch(e){
+    abrirModal(`<h3>🗑️ Borrar todos los datos</h3>
+      <div class="aviso">${esc((e&&e.error)||"No se pudo borrar. Inténtalo otra vez.")}</div>
+      <div class="acciones"><button class="btn sec" onclick="abrirAjustes()">Volver</button></div>`);
+  }
+}
+
+/* ===== Usuarios, roles, respaldos y auditoría (solo admin) ===== */
+let usuariosLista=[], usuarioForm={nombre:"",correo:"",clave:"",rol:"cajero"};
+async function abrirUsuarios(){
+  abrirModal(`<h3>👥 Usuarios y roles</h3><div class="desc">Cargando…</div>`);
+  try{
+    const r=await api("usuarios_listar");
+    usuariosLista=r.usuarios||[];
+    pintarUsuarios("");
+  }catch(e){pintarUsuarios((e&&e.error)||"No se pudieron cargar los usuarios.");}
+}
+function pintarUsuarios(error){
+  abrirModal(`<h3>👥 Usuarios y roles</h3>
+    <div class="desc"><b>Administrador:</b> todo. <b>Cajero:</b> vender, cobrar, facturar y ver ventas;
+    no ajustes, no catálogos, no cancelar facturas.</div>
+    ${error?`<div class="aviso">${esc(error)}</div>`:""}
+    <div class="lista">${usuariosLista.map(u=>`
+      <div class="item">
+        <div class="avatar">${u.rol==="admin"?"👑":"🧑‍💼"}</div>
+        <div><div class="principal">${esc(u.nombre)} ${u.activo?"":"· ⏸️ desactivado"}</div>
+        <div class="detalle">${esc(u.correo)} · ${u.rol==="admin"?"Administrador":"Cajero"}</div></div>
+      </div>
+      <div class="acciones">
+        <button class="btn sec" onclick="cambiarRolUsuario(${u.id},'${u.rol==="admin"?"cajero":"admin"}',${u.activo?1:0})">
+          ${u.rol==="admin"?"Pasar a cajero":"Pasar a administrador"}</button>
+        <button class="btn sec" onclick="cambiarRolUsuario(${u.id},'${u.rol}',${u.activo?0:1})">
+          ${u.activo?"⏸️ Desactivar":"▶️ Activar"}</button>
+        <button class="btn sec" onclick="abrirRestablecerClave(${u.id})">🔑 Nueva contraseña</button>
+      </div>`).join("")||`<div class="vacio">Sin usuarios todavía.</div>`}</div>
+    <div class="acciones">
+      <button class="btn verde" onclick="abrirUsuarioNuevo()">＋ Usuario nuevo</button>
+      <button class="btn sec" onclick="abrirAjustes()">← Ajustes</button>
+    </div>`);
+}
+async function cambiarRolUsuario(id,rol,activo){
+  try{
+    await api("usuario_actualizar",{method:"POST",body:{id:id,rol:rol,activo:!!activo}});
+    abrirUsuarios();
+  }catch(e){pintarUsuarios((e&&e.error)||"No se pudo guardar.");}
+}
+function abrirUsuarioNuevo(error){
+  abrirModal(`<h3>👥 Usuario nuevo</h3>
+    <div class="desc">El cajero vende, cobra y factura. El administrador manda en todo.</div>
+    <label class="campo" for="uNombre">Nombre</label>
+    <input class="campo" id="uNombre" autocomplete="name" value="${esc(usuarioForm.nombre)}"
+      oninput="usuarioForm.nombre=this.value">
+    <label class="campo" for="uCorreo">Correo (con ese entra)</label>
+    <input class="campo" id="uCorreo" type="email" autocomplete="off" autocapitalize="none"
+      autocorrect="off" spellcheck="false" inputmode="email" value="${esc(usuarioForm.correo)}"
+      oninput="usuarioForm.correo=this.value">
+    ${campoClave({id:"uClave",etiqueta:"Contraseña",valor:usuarioForm.clave,
+      autocomplete:"new-password",oninput:"usuarioForm.clave=this.value",
+      ayuda:"Mínimo 10 caracteres, con letras y números. Toca el 👁️ para verla."})}
+    <label class="campo">Rol</label>
+    <div class="chips">
+      <button class="chip ${usuarioForm.rol==="cajero"?"sel":""}" onclick="usuarioForm.rol='cajero';abrirUsuarioNuevo()">🧑‍💼 Cajero</button>
+      <button class="chip ${usuarioForm.rol==="admin"?"sel":""}" onclick="usuarioForm.rol='admin';abrirUsuarioNuevo()">👑 Administrador</button>
+    </div>
+    ${error?`<div class="aviso">${esc(error)}</div>`:""}
+    <div class="acciones">
+      <button class="btn sec" onclick="abrirUsuarios()">Cancelar</button>
+      <button class="btn verde" onclick="guardarUsuarioNuevo()">💾 Crear usuario</button>
+    </div>`);
+}
+async function guardarUsuarioNuevo(){
+  try{
+    await api("usuario_crear",{method:"POST",body:usuarioForm});
+    usuarioForm={nombre:"",correo:"",clave:"",rol:"cajero"};
+    abrirUsuarios();
+  }catch(e){abrirUsuarioNuevo((e&&e.error)||"No se pudo crear.");}
+}
+function abrirRestablecerClave(id,error){
+  const u=usuariosLista.find(x=>x.id===id);
+  if(usuarioForm.id!==id)usuarioForm={...usuarioForm,clave:"",id:id};
+  abrirModal(`<h3>🔑 Nueva contraseña</h3>
+    <div class="desc">Para <b>${esc(u?u.nombre:"")}</b> (${esc(u?u.correo:"")}).
+    Al guardarla, entra con la nueva.</div>
+    ${campoClave({id:"uClaveNueva",etiqueta:"Contraseña nueva",valor:usuarioForm.clave,
+      autocomplete:"new-password",oninput:"usuarioForm.clave=this.value",
+      ayuda:"Mínimo 10 caracteres, con letras y números. Toca el 👁️ para verla."})}
+    ${error?`<div class="aviso">${esc(error)}</div>`:""}
+    <div class="acciones">
+      <button class="btn sec" onclick="abrirUsuarios()">Cancelar</button>
+      <button class="btn verde" onclick="guardarClaveUsuario()">💾 Guardar contraseña</button>
+    </div>`);
+}
+async function guardarClaveUsuario(){
+  try{
+    await api("usuario_clave",{method:"POST",body:{id:usuarioForm.id,clave:usuarioForm.clave}});
+    usuarioForm.clave="";
+    abrirUsuarios();
+  }catch(e){abrirRestablecerClave(usuarioForm.id,(e&&e.error)||"No se pudo guardar.");}
+}
+async function abrirRespaldos(){
+  abrirModal(`<h3>💾 Respaldos</h3><div class="desc">Cargando…</div>`);
+  try{
+    const r=await api("respaldos_listar");
+    const lista=r.respaldos||[];
+    abrirModal(`<h3>💾 Respaldos</h3>
+      <div class="desc">Antes de cada guardado se respalda la versión anterior
+      (se conservan los últimos 20). También puedes descargar una copia y guardarla fuera.</div>
+      <div class="acciones">
+        <button class="btn verde" onclick="descargarRespaldo()">⬇️ Descargar respaldo ahora</button>
+      </div>
+      <div class="lista">${lista.map(b=>`
+        <div class="item"><div class="avatar">💾</div>
+          <div><div class="principal">${esc(b.creado_en)} · versión ${esc(b.version)}</div>
+          <div class="detalle">${esc(b.motivo)}${b.creado_por_nombre?" · "+esc(b.creado_por_nombre):""}</div></div>
+        </div>
+        <div class="acciones">
+          <button class="btn sec" onclick="confirmarRestaurar(${b.id})">↩️ Restaurar este respaldo</button>
+        </div>`).join("")||`<div class="vacio">Aún no hay respaldos automáticos.</div>`}</div>
+      <div class="acciones"><button class="btn sec" onclick="abrirAjustes()">← Ajustes</button></div>`);
+  }catch(e){
+    abrirModal(`<h3>💾 Respaldos</h3><div class="aviso">${esc((e&&e.error)||"No se pudieron cargar.")}</div>
+      <div class="acciones"><button class="btn sec" onclick="abrirAjustes()">← Ajustes</button></div>`);
+  }
+}
+async function descargarRespaldo(){
+  try{
+    const r=await api("respaldo_descargar");
+    const blob=new Blob([JSON.stringify(r,null,2)],{type:"application/json"});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement("a");a.href=url;
+    a.download="respaldo-facturacion-"+hoy()+".json";
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(e){
+    abrirModal(`<h3>💾 Respaldos</h3><div class="aviso">${esc((e&&e.error)||"No se pudo descargar.")}</div>
+      <div class="acciones"><button class="btn sec" onclick="abrirRespaldos()">Volver</button></div>`);
+  }
+}
+function confirmarRestaurar(id){
+  abrirModal(`<h3>↩️ ¿Restaurar este respaldo?</h3>
+    <div class="desc">Reemplaza los datos actuales por los del respaldo.
+    Antes se guarda una copia de lo actual, por si te arrepientes.</div>
+    <div class="acciones">
+      <button class="btn sec" onclick="abrirRespaldos()">No, volver</button>
+      <button class="btn rojo" onclick="restaurarRespaldo(${id})">Sí, restaurar</button>
+    </div>`);
+}
+async function restaurarRespaldo(id){
+  try{
+    await api("respaldo_restaurar",{method:"POST",body:{id:id,confirmacion:true}});
+    cerrarModal();
+    await cargarDesdeBackend();
+    confeti(1);
+  }catch(e){
+    abrirModal(`<h3>💾 Respaldos</h3><div class="aviso">${esc((e&&e.error)||"No se pudo restaurar.")}</div>
+      <div class="acciones"><button class="btn sec" onclick="abrirRespaldos()">Volver</button></div>`);
+  }
+}
+async function abrirAuditoria(){
+  abrirModal(`<h3>🕵️ Auditoría</h3><div class="desc">Cargando…</div>`);
+  try{
+    const r=await api("auditoria_listar");
+    const lista=r.auditoria||[];
+    abrirModal(`<h3>🕵️ Auditoría</h3>
+      <div class="desc">Últimos movimientos: entradas, intentos fallidos, usuarios,
+      timbrados, cancelaciones y respaldos.</div>
+      <div class="lista">${lista.map(a=>`
+        <div class="item"><div class="avatar">🕵️</div>
+          <div><div class="principal">${esc(a.accion)} · ${esc(a.entidad)}</div>
+          <div class="detalle">${esc(a.creado_en)}${a.usuario_nombre?" · "+esc(a.usuario_nombre):""}</div></div>
+        </div>`).join("")||`<div class="vacio">Sin movimientos todavía.</div>`}</div>
+      <div class="acciones"><button class="btn sec" onclick="abrirAjustes()">← Ajustes</button></div>`);
+  }catch(e){
+    abrirModal(`<h3>🕵️ Auditoría</h3><div class="aviso">${esc((e&&e.error)||"No se pudo cargar.")}</div>
+      <div class="acciones"><button class="btn sec" onclick="abrirAjustes()">← Ajustes</button></div>`);
+  }
 }
 
 /* ===== Modal propio ===== */

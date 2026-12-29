@@ -342,3 +342,55 @@ fuera de `public_html` creándose en paralelo, formato
   hay PHP local. No subido a GitHub en esta tarea.
 - 2026-12-28 experiencia móvil tipo app (≤720px): menú inferior fijo blanco con Inicio/Ventas/Vender central elevado verde/Facturas/Catálogo, activo con pill+punto+aria-current, safe-area, se esconde con modal abierto; encabezado compacto, Inicio con accesos 3 columnas, texto ≥15px, botones ≥52px, inputs 16px y scroll natural. Pruebas: node --check OK, gradient=0, onclick 163 sin handlers faltantes, llaves CSS balanceadas y simulación de activo por vista. Falta verificación visual en vivo tras subir.
 - 2026-12-28 ajuste fino scroll/tarjetas: scroll suave con momentum y scrollbars delgadas en página/listas/chips/POS/modales, snap en filas horizontales, indicador «desliza» solo si la rejilla POS desborda y no está al final; tarjetas con emoji/icono en círculo plano suave, jerarquía título/dato grande, anillo de seleccionado y feedback táctil/hover consistentes en POS/Inicio/Ventas/Facturas/Catálogo/sucursales, sin degradados y respetando prefers-reduced-motion. Pruebas: node --check OK, gradient=0, onclick sin handlers faltantes (print/stopPropagation son métodos), llaves CSS 670/670. No subido a GitHub en esta tarea; falta verificación visual en vivo tras subir.
+- 2026-12-28 blindaje de seguridad completo (aprobado por Guillermo):
+  login con bloqueo progresivo correo+IP (tabla intentos_login, 5 fallos/
+  15 min → espera 1 min duplicándose hasta 1 h, mensaje genérico, hash
+  señuelo), clave nueva mínimo 10 con letras+números sin bloquear al
+  admin actual, sesión 30 min inactividad/12 h absoluta con regeneración
+  y cookie httponly/Secure/SameSite, logout invalida en servidor.
+  Roles reales admin/cajero validados en api.php comparando secciones
+  protegidas del estado (emisor/sucursales/cuentas intactos; productos
+  solo stock, clientes solo puntos; no cancelar/borrar ventas/facturas),
+  cancelar Facturama solo admin, producción exige admin+confirmación
+  explícita. UI Ajustes solo admin: 👥 usuarios (crear/rol/activar/
+  restablecer), 💾 respaldos (descargar JSON, restaurar con confirmación;
+  automático antes de cada guardado en respaldos_estado, últimos 20),
+  🕵️ auditoría (login ok/fallido/bloqueado, usuarios, timbrados,
+  cancelaciones, respaldos). Encabezados CSP/nosniff/Referrer/Frame/
+  Permissions/HSTS en PHP y .htaccess (CSP con unsafe-inline por JS
+  inline de un solo archivo, documentado); bloqueo web config/.env/.git/
+  md/sql/cer/key/pem/respaldos/db/api. Validación tamaños/anidamiento,
+  XSS: salidas escapadas, chip de categoría por data-cat, color de
+  sucursal validado. Ojito 👁️/🙈 táctil 52px con aria-label/pressed en
+  TODOS los campos de contraseña (login, crear admin, crear/restablecer
+  usuario; un solo input password en código, vía campoClave).
+  Interfaz sin etiquetas técnicas: «☁️ Guardado», «⏳ Guardando…»,
+  «⚠️ Sin conexión, se guarda al volver», badge «🧪 Modo prueba · aún no
+  timbra ante el SAT» (desaparece en producción), «Folio de prueba»,
+  tarjeta «🧾 Timbrado» con estados claros; honestidad intacta.
+  Migración automática: asegurarSeguridad() crea intentos_login/
+  respaldos_estado y rol cajero si faltan (base existente incluida).
+  Pruebas: node --check OK, gradient=0, onclick 61/61, CSS balanceado,
+  simulación Node ojito/roles/etiquetas 20/20, balance PHP y 28 prepared
+  statements, simulación espejo de permisos cajero (vende sí; precio/
+  emisor/crear producto/cancelar factura no) y fórmula de bloqueo.
+  NO probado sin PHP local ni servidor: login/bloqueo/roles/respaldo/
+  restauración reales contra MariaDB, encabezados en Hostinger y CSP en
+  navegador. Riesgos residuales: repo público (pasar a privado), sin
+  2FA, CSP unsafe-inline, estado completo sincronizado (comparación, no
+  endpoints por entidad), respaldo en la misma base (activar respaldos
+  Hostinger + copia externa). No subido a GitHub en esta tarea.
+- 2026-12-28 (mismo blindaje): ojito 👁️/🙈 en todos los campos de
+  contraseña e interfaz sin etiquetas técnicas (modo prueba / Guardado /
+  Timbrado). Zona de peligro solo admin: borrar todos los datos con
+  escribir BORRAR + doble confirmación, respaldo previo
+  antes_de_borrar_todo restaurable, endpoint borrar_todo admin+CSRF+
+  confirmación, usuarios conservados, folios reinician, auditoría.
+  CRUD completo revisado: confirmación al eliminar cliente/producto/
+  cuenta; cotización editar/eliminar; abono editar/eliminar con saldo;
+  devolución ver/cancelar con stock revertido; venta/factura cancelar
+  con motivo; editar vendedor/notas y receptor antes de timbrar;
+  cajero tampoco borra/cancela cotizaciones, devoluciones ni abonos
+  (servidor). Pruebas: node --check OK, onclick 77/77, gradient=0,
+  simulaciones 20/20, balance PHP. Sin PHP local: borrado/restauración
+  reales por verificar en servidor. No subido a GitHub en esta tarea.

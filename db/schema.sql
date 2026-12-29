@@ -20,7 +20,7 @@ CREATE TABLE usuarios (
   nombre VARCHAR(120) NOT NULL,
   correo VARCHAR(190) NOT NULL UNIQUE,
   clave_hash VARCHAR(255) NOT NULL,
-  rol ENUM('admin','facturista') NOT NULL DEFAULT 'facturista',
+  rol ENUM('admin','cajero','facturista') NOT NULL DEFAULT 'cajero', -- facturista = nombre viejo de cajero
   activo TINYINT(1) NOT NULL DEFAULT 1,
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -242,4 +242,25 @@ CREATE TABLE estado_app (
   version BIGINT UNSIGNED NOT NULL DEFAULT 0,
   actualizado_por BIGINT UNSIGNED NULL,
   actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- Blindaje: intentos de login (bloqueo progresivo por correo+IP)
+CREATE TABLE intentos_login (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  clave_hash CHAR(64) NOT NULL,
+  correo VARCHAR(190) NOT NULL,
+  ip VARCHAR(64) NOT NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_intentos_clave_fecha (clave_hash, creado_en)
+) ENGINE=InnoDB;
+
+-- Blindaje: respaldo automático del estado antes de cada guardado (últimos 20)
+CREATE TABLE respaldos_estado (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  datos JSON NOT NULL,
+  version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  motivo VARCHAR(80) NOT NULL DEFAULT 'automatico',
+  creado_por BIGINT UNSIGNED NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_respaldos_fecha (creado_en)
 ) ENGINE=InnoDB;

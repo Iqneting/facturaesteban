@@ -2,11 +2,21 @@
 DirectoryIndex index.php
 Options -Indexes
 
-# No servir configuración, documentación, esquema ni certificados por web.
+# Encabezados de seguridad (PHP también los manda; esto cubre estáticos).
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "no-referrer"
+  Header always set X-Frame-Options "DENY"
+  Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" "expr=%{HTTPS} == 'on'"
+</IfModule>
+
+# No servir configuración, documentación, esquema, certificados ni respaldos.
 # config.php debe vivir FUERA de public_html; esto es una segunda barrera.
-<FilesMatch "(^config\.php$|\.(md|sql|cer|key|pem|log|bak|zip)$)">
+<FilesMatch "(^config(\..*)?\.php$|^\.env.*$|^\.git.*$|\.(md|sql|cer|key|pem|p12|pfx|log|bak|backup|zip|tar|gz|json)$)">
   Require all denied
 </FilesMatch>
 
-# La carpeta db/ y api/ no se navegan; la API futura se expone por rutas PHP concretas.
-RedirectMatch 403 ^/(db|api)/?$
+# Carpetas internas no navegables.
+RedirectMatch 403 ^/(db|api|\.git)(/.*)?$

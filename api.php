@@ -17,6 +17,13 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store');
+header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+header('Referrer-Policy: no-referrer');
+header('X-Frame-Options: DENY');
+header('Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()');
+if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+}
 
 function responder(array $datos, int $codigo = 200): void {
     http_response_code($codigo);
@@ -66,9 +73,61 @@ function iniciarSesion(): void {
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
     }
 }
+const SESION_INACTIVIDAD = 1800;      // 30 min sin actividad
+const SESION_ABSOLUTA = 43200;        // 12 h máximo por sesión
+function rolNormalizado(?string $rol): string {
+    return $rol === 'admin' ? 'admin' : 'cajero'; // 'facturista' viejo = cajero
+}
+function destruirSesion(): void {
+    iniciarSesion();
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $par = session_get_cookie_params();
+        setcookie(session_name(), '', [
+            'expires' => time() - 42000, 'path' => $par['path'] ?? '/',
+            'secure' => !empty($par['secure']), 'httponly' => true, 'samesite' => 'Lax',
+        ]);
+    }
+    session_destroy();
+}
 function usuarioSesion(): ?array {
     iniciarSesion();
-    return $_SESSION['usuario'] ?? null;
+    if (empty($_SESSION['usuario'])) return null;
+    $ahora = time();
+    $creada = (int)($_SESSION['creada_en'] ?? $ahora);
+    $ultima = (int)($_SESSION['ultima_actividad'] ?? $ahora);
+    if ($ahora - $ultima > SESION_INACTIVIDAD || $ahora - $creada > SESION_ABSOLUTA) {
+        destruirSesion();
+        iniciarSesion(); // sesión nueva vacía con CSRF fresco para el login
+        return null;
+    }
+    $_SESSION['creada_en'] = $creada;
+    $_SESSION['ultima_actividad'] = $ahora;
+    $u = $_SESSION['usuario'];
+    $u['rol'] = rolNormalizado($u['rol'] ?? null);
+    $_SESSION['usuario'] = $u;
+    return $u;
+}
+function abrirSesionUsuario(array $u): void {
+    iniciarSesion();
+    session_regenerate_id(true);
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    $_SESSION['creada_en'] = time();
+    $_SESSION['ultima_actividad'] = time();
+    $u['rol'] = rolNormalizado($u['rol'] ?? null);
+    $_SESSION['usuario'] = $u;
+}
+function esAdmin(array $u): bool { return rolNormalizado($u['rol'] ?? null) === 'admin'; }
+function exigirAdmin(): array {
+    $u = exigirSesion();
+    if (!esAdmin($u)) errorJson('Solo un administrador puede hacer esto.', 403);
+    return $u;
+}
+function validarClaveNueva(string $clave): void {
+    // Solo para usuarios nuevos / cambio de contraseña; el admin actual no se bloquea.
+    if (strlen($clave) < 10 || !preg_match('/[A-Za-z]/', $clave) || !preg_match('/\d/', $clave)) {
+        errorJson('La contraseña debe tener al menos 10 caracteres, con letras y números.');
+    }
 }
 function exigirSesion(): array {
     $u = usuarioSesion();
@@ -125,6 +184,59 @@ function instalar(PDO $pdo): void {
         }
     }
     $pdo->exec("INSERT IGNORE INTO estado_app (id, datos, version) VALUES (1, NULL, 0)");
+    crearTablasSeguridad($pdo);
+}
+function crearTablasSeguridad(PDO $pdo): void {
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS intentos_login (
+           id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+           clave_hash CHAR(64) NOT NULL,
+           correo VARCHAR(190) NOT NULL,
+           ip VARCHAR(64) NOT NULL,
+           creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+           INDEX idx_intentos_clave_fecha (clave_hash, creado_en)
+         ) ENGINE=InnoDB"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS respaldos_estado (
+           id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+           datos JSON NOT NULL,
+           version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+           motivo VARCHAR(80) NOT NULL DEFAULT 'automatico',
+           creado_por BIGINT UNSIGNED NULL,
+           creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+           INDEX idx_respaldos_fecha (creado_en)
+         ) ENGINE=InnoDB"
+    );
+    // Rol 'cajero' (antes 'facturista'); idempotente.
+    try {
+        $pdo->exec("ALTER TABLE usuarios MODIFY rol ENUM('admin','cajero','facturista') NOT NULL DEFAULT 'cajero'");
+    } catch (Throwable $e) { /* tabla aún no existe o ya está */ }
+}
+function asegurarSeguridad(PDO $pdo): void {
+    static $hecho = false;
+    if ($hecho) return;
+    $hecho = true;
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.TABLES
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('intentos_login','respaldos_estado')"
+        );
+        $stmt->execute();
+        if ((int)$stmt->fetchColumn() < 2) crearTablasSeguridad($pdo);
+    } catch (Throwable $e) { /* no tumbar la operación principal */ }
+}
+function guardarRespaldo(PDO $pdo, ?string $datosJson, int $version, string $motivo, ?int $usuarioId): void {
+    if ($datosJson === null || $datosJson === '' || $datosJson === 'null') return;
+    $stmt = $pdo->prepare(
+        'INSERT INTO respaldos_estado (datos, version, motivo, creado_por) VALUES (?, ?, ?, ?)'
+    );
+    $stmt->execute([$datosJson, $version, $motivo, $usuarioId]);
+    // Conservar solo los últimos 20 respaldos automáticos/manuales.
+    $pdo->exec(
+        'DELETE FROM respaldos_estado WHERE id NOT IN
+         (SELECT id FROM (SELECT id FROM respaldos_estado ORDER BY id DESC LIMIT 20) ultimos)'
+    );
 }
 function auditar(PDO $pdo, ?int $usuarioId, string $accion, string $entidad, ?array $detalle = null): void {
     try {
@@ -166,6 +278,85 @@ function validarDatos(array $d): void {
     }
 }
 
+function validarTamanos($valor, int $profundidad = 0): void {
+    if ($profundidad > 12) errorJson('Datos demasiado anidados.');
+    if (is_string($valor) && strlen($valor) > 8000) errorJson('Un texto es demasiado largo.', 413);
+    if (is_array($valor)) {
+        if (count($valor) > 20000) errorJson('Demasiados registros.', 413);
+        foreach ($valor as $v) validarTamanos($v, $profundidad + 1);
+    }
+}
+function canonico($valor): string {
+    if (is_array($valor)) {
+        $esLista = $valor === [] || array_keys($valor) === range(0, count($valor) - 1);
+        if (!$esLista) ksort($valor);
+        $partes = [];
+        foreach ($valor as $k => $v) $partes[] = ($esLista ? '' : $k . ':') . canonico($v);
+        return '[' . implode(',', $partes) . ']';
+    }
+    return json_encode($valor, JSON_UNESCAPED_UNICODE);
+}
+function porId(array $lista): array {
+    $mapa = [];
+    foreach ($lista as $item) if (is_array($item) && isset($item['id'])) $mapa[(string)$item['id']] = $item;
+    return $mapa;
+}
+// Cajero: vender/cobrar/facturar/ver. No ajustes ni catálogos ni cancelar.
+// El estado se sincroniza completo: se comparan las secciones protegidas
+// contra lo guardado; solo se permiten cambios de stock (productos) y
+// puntos (clientes) derivados de vender.
+function validarPermisosEstado(array $actual, array $nuevo, array $usuario): void {
+    if (esAdmin($usuario)) return;
+    $denegar = function (string $que): void {
+        errorJson('Tu rol de cajero no puede ' . $que . '. Pide ayuda a un administrador.', 403);
+    };
+    foreach (['emisor', 'sucursales', 'cuentas'] as $seccion) {
+        if (canonico($actual[$seccion] ?? null) !== canonico($nuevo[$seccion] ?? null)) {
+            $denegar('cambiar ajustes, sucursales ni cuentas');
+        }
+    }
+    foreach (['productos' => ['stock'], 'clientes' => ['puntos']] as $seccion => $libres) {
+        $antes = porId(is_array($actual[$seccion] ?? null) ? $actual[$seccion] : []);
+        $despues = porId(is_array($nuevo[$seccion] ?? null) ? $nuevo[$seccion] : []);
+        if (count($antes) !== count($despues)) $denegar('crear ni borrar en catálogos');
+        foreach ($antes as $id => $itemAntes) {
+            if (!isset($despues[$id])) $denegar('borrar en catálogos');
+            $a = $itemAntes; $b = $despues[$id];
+            foreach ($libres as $campo) { unset($a[$campo], $b[$campo]); }
+            if (canonico($a) !== canonico($b)) $denegar('editar catálogos');
+        }
+    }
+    foreach (['cotizaciones', 'devoluciones', 'abonos'] as $seccion) {
+        $antes = porId(is_array($actual[$seccion] ?? null) ? $actual[$seccion] : []);
+        $despues = porId(is_array($nuevo[$seccion] ?? null) ? $nuevo[$seccion] : []);
+        foreach ($antes as $id => $itemAntes) {
+            if (!isset($despues[$id])) $denegar('borrar registros');
+            if (($itemAntes['estado'] ?? '') !== 'cancelada'
+                && ($despues[$id]['estado'] ?? '') === 'cancelada') {
+                $denegar('cancelar registros');
+            }
+        }
+    }
+    // No cancelar ni borrar ventas/facturas ya existentes.
+    foreach (['ventas', 'facturas'] as $seccion) {
+        $antes = porId(is_array($actual[$seccion] ?? null) ? $actual[$seccion] : []);
+        $despues = porId(is_array($nuevo[$seccion] ?? null) ? $nuevo[$seccion] : []);
+        foreach ($antes as $id => $itemAntes) {
+            if (!isset($despues[$id])) $denegar('borrar ' . $seccion);
+            $estadoAntes = (string)($itemAntes['estado'] ?? '');
+            $estadoDespues = (string)($despues[$id]['estado'] ?? '');
+            if ($estadoAntes !== 'cancelada' && $estadoDespues === 'cancelada') {
+                $denegar('cancelar ' . ($seccion === 'facturas' ? 'facturas' : 'ventas'));
+            }
+            $timbreAntes = (string)($itemAntes['estadoTimbrado'] ?? '');
+            $timbreDespues = (string)($despues[$id]['estadoTimbrado'] ?? '');
+            if (strpos($timbreAntes, 'cancelada') !== 0 && strpos($timbreDespues, 'cancelada') === 0) {
+                $denegar('cancelar facturas');
+            }
+        }
+    }
+}
+
 // ---------- Facturama (sandbox por defecto) ----------
 // Credenciales SOLO desde config.php fuera de public_html:
 // facturama_usuario, facturama_password, facturama_modo
@@ -183,7 +374,7 @@ function facturamaConfig(array $cfg): array {
 function facturamaExigirConfig(array $cfg): array {
     $f = facturamaConfig($cfg);
     if ($f['usuario'] === '' || $f['password'] === '') {
-        errorJson('Falta conectar Facturama: crea tu cuenta gratuita en dev.facturama.mx y pon facturama_usuario y facturama_password en el config.php fuera de public_html.', 503);
+        errorJson('Falta conectar el timbrado. Pide a quien instaló el sistema que lo conecte.', 503);
     }
     return $f;
 }
@@ -200,19 +391,18 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
     $cpExpedicion = trim((string)($factura['lugarExpedicion'] ?? ''));
     if (!preg_match('/^\d{5}$/', $cpExpedicion)) $cpExpedicion = trim((string)($emisor['cp'] ?? ''));
     if ($nombreEmisor === '' || stripos($nombreEmisor, 'DEMO') !== false) {
-        $errores[] = 'la razón social del emisor en ⚙️ Ajustes';
+        $errores[] = 'la razón social de quien factura en ⚙️ Ajustes';
     }
     if (strlen($rfcEmisor) < 12 || $rfcEmisor === 'DEMO010101000') {
-        $errores[] = 'el RFC del emisor en ⚙️ Ajustes' .
-            ($modo === 'sandbox' ? ' (en sandbox usa el RFC de prueba EKU9003173C9 registrado en tu cuenta dev)' : '');
+        $errores[] = 'el RFC de quien factura en ⚙️ Ajustes' .
+            ($modo === 'sandbox' ? ' (en modo prueba usa el RFC de prueba EKU9003173C9)' : '');
     }
-    if ($regimenEmisor === '') $errores[] = 'el régimen fiscal del emisor en ⚙️ Ajustes';
+    if ($regimenEmisor === '') $errores[] = 'el régimen fiscal de quien factura en ⚙️ Ajustes';
     if (!preg_match('/^\d{5}$/', $cpExpedicion)) {
-        $errores[] = 'el CP del emisor (lugar de expedición) en ⚙️ Ajustes o en la sucursal';
+        $errores[] = 'el CP de quien factura (lugar de expedición) en ⚙️ Ajustes o en la sucursal';
     }
     if ($modo === 'sandbox' && strlen($rfcEmisor) >= 12 && $rfcEmisor !== 'EKU9003173C9') {
-        $avisos[] = 'En sandbox Facturama solo acepta el RFC/CSD de prueba EKU9003173C9 registrado en la cuenta dev; ' .
-                    'si tu cuenta no tiene ese CSD, Facturama rechazará el timbrado.';
+        $avisos[] = 'En modo prueba solo se acepta el RFC y sellos de prueba EKU9003173C9.';
     }
     $items = is_array($factura['items'] ?? null) ? $factura['items'] : [];
     if (!$items) $errores[] = 'conceptos en la factura';
@@ -315,7 +505,7 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
 // Nunca incluye credenciales en errores ni en auditoría.
 function facturamaLlamar(array $f, string $metodo, string $ruta, ?array $payload = null): array {
     if (!function_exists('curl_init')) {
-        errorJson('El servidor no tiene cURL activado para conectar con Facturama.', 503);
+        errorJson('No se pudo conectar con el servicio de timbrado.', 503);
     }
     $ch = curl_init($f['host'] . $ruta);
     $opciones = [
@@ -336,7 +526,7 @@ function facturamaLlamar(array $f, string $metodo, string $ruta, ?array $payload
     $falloRed = curl_errno($ch) !== 0;
     curl_close($ch);
     if ($falloRed || $crudo === false) {
-        errorJson('No se pudo conectar con Facturama (' . $f['modo'] . '). Revisa la conexión e inténtalo otra vez.', 502);
+        errorJson('No se pudo conectar con el servicio de timbrado. Revisa la conexión e inténtalo otra vez.', 502);
     }
     $json = json_decode((string)$crudo, true);
     return [$http, is_array($json) ? $json : null, (string)$crudo];
@@ -353,9 +543,9 @@ function facturamaErrorClaro(?array $json, int $http, string $modo): string {
             }
         }
     }
-    if ($http === 401) $partes[] = 'credenciales de Facturama rechazadas (revisa facturama_usuario y facturama_password en config.php)';
+    if ($http === 401) $partes[] = 'las credenciales del timbrado fueron rechazadas';
     $detalle = trim(implode(' ', array_unique($partes)));
-    return 'Facturama (' . $modo . ') rechazó la operación' .
+    return 'El timbrado fue rechazado' .
            ($detalle !== '' ? ': ' . mb_substr($detalle, 0, 600) : ' (HTTP ' . $http . ').');
 }
 
@@ -417,16 +607,13 @@ try {
             if ($nombre === '' || !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
                 errorJson('Escribe tu nombre y un correo válido.');
             }
-            if (strlen($clave) < 8) errorJson('La contraseña debe tener al menos 8 caracteres.');
+            validarClaveNueva($clave);
             $stmt = $pdo->prepare(
                 "INSERT INTO usuarios (nombre, correo, clave_hash, rol) VALUES (?, ?, ?, 'admin')"
             );
             $stmt->execute([$nombre, $correo, password_hash($clave, PASSWORD_DEFAULT)]);
             $id = (int)$pdo->lastInsertId();
-            iniciarSesion();
-            session_regenerate_id(true);
-            $_SESSION['csrf'] = bin2hex(random_bytes(32));
-            $_SESSION['usuario'] = ['id' => $id, 'nombre' => $nombre, 'correo' => $correo, 'rol' => 'admin'];
+            abrirSesionUsuario(['id' => $id, 'nombre' => $nombre, 'correo' => $correo, 'rol' => 'admin']);
             auditar($pdo, $id, 'crear_admin', 'usuarios');
             responder(['ok' => true, 'usuario' => $_SESSION['usuario'], 'csrf' => $_SESSION['csrf']]);
         }
@@ -437,22 +624,52 @@ try {
             if (!tablasListas($pdo) || !hayUsuarios($pdo)) {
                 errorJson('Primero crea el usuario administrador.', 409);
             }
+            asegurarSeguridad($pdo);
             $in = cuerpoJson();
             $correo = strtolower(trim((string)($in['correo'] ?? '')));
             $clave = (string)($in['clave'] ?? '');
+            if (strlen($correo) > 190 || strlen($clave) > 200) {
+                errorJson('Correo o contraseña incorrectos.', 401);
+            }
+            $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+            $claveIntento = hash('sha256', $correo . '|' . $ip);
+            // Bloqueo progresivo: 5 fallos en 15 min → espera creciente.
+            $stmt = $pdo->prepare(
+                'SELECT COUNT(*) AS n, MAX(creado_en) AS ultimo FROM intentos_login
+                 WHERE clave_hash = ? AND creado_en > (NOW() - INTERVAL 15 MINUTE)'
+            );
+            $stmt->execute([$claveIntento]);
+            $intentos = $stmt->fetch();
+            $fallos = (int)($intentos['n'] ?? 0);
+            if ($fallos >= 5 && $intentos['ultimo']) {
+                $espera = min(3600, 60 * (2 ** min(6, $fallos - 5)));
+                $restan = strtotime($intentos['ultimo']) + $espera - time();
+                if ($restan > 0) {
+                    auditar($pdo, null, 'login_bloqueado', 'usuarios', ['correo' => $correo]);
+                    errorJson('Demasiados intentos. Espera ' . max(1, (int)ceil($restan / 60)) .
+                              ' minuto(s) e inténtalo otra vez.', 429);
+                }
+            }
             $stmt = $pdo->prepare(
                 'SELECT id, nombre, correo, clave_hash, rol FROM usuarios WHERE correo = ? AND activo = 1'
             );
             $stmt->execute([$correo]);
             $u = $stmt->fetch();
-            if (!$u || !password_verify($clave, $u['clave_hash'])) {
+            // Hash señuelo: mismo tiempo exista o no el correo.
+            $hashVerificar = $u ? $u['clave_hash']
+                : '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
+            if (!$u || !password_verify($clave, $hashVerificar)) {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO intentos_login (clave_hash, correo, ip) VALUES (?, ?, ?)'
+                );
+                $stmt->execute([$claveIntento, $correo, $ip]);
+                auditar($pdo, $u ? (int)$u['id'] : null, 'login_fallido', 'usuarios', ['correo' => $correo]);
                 errorJson('Correo o contraseña incorrectos.', 401);
             }
-            iniciarSesion();
-            session_regenerate_id(true);
-            $_SESSION['csrf'] = bin2hex(random_bytes(32));
-            $_SESSION['usuario'] = ['id' => (int)$u['id'], 'nombre' => $u['nombre'],
-                                    'correo' => $u['correo'], 'rol' => $u['rol']];
+            $stmt = $pdo->prepare('DELETE FROM intentos_login WHERE clave_hash = ?');
+            $stmt->execute([$claveIntento]);
+            abrirSesionUsuario(['id' => (int)$u['id'], 'nombre' => $u['nombre'],
+                                'correo' => $u['correo'], 'rol' => $u['rol']]);
             auditar($pdo, (int)$u['id'], 'login', 'usuarios');
             responder(['ok' => true, 'usuario' => $_SESSION['usuario'], 'csrf' => $_SESSION['csrf']]);
         }
@@ -462,9 +679,7 @@ try {
             exigirCsrf();
             $u = usuarioSesion();
             if ($u) auditar($pdo, (int)$u['id'], 'logout', 'usuarios');
-            iniciarSesion();
-            $_SESSION = [];
-            session_destroy();
+            destruirSesion();
             responder(['ok' => true]);
         }
 
@@ -486,15 +701,29 @@ try {
                 $in = cuerpoJson();
                 if (!isset($in['datos']) || !is_array($in['datos'])) errorJson('Faltan los datos.');
                 validarDatos($in['datos']);
+                validarTamanos($in['datos']);
+                asegurarSeguridad($pdo);
                 $versionCliente = (int)($in['version'] ?? -1);
                 $pdo->beginTransaction();
-                $stmt = $pdo->prepare('SELECT version FROM estado_app WHERE id = 1 FOR UPDATE');
+                $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1 FOR UPDATE');
                 $stmt->execute();
-                $versionActual = (int)$stmt->fetchColumn();
+                $filaActual = $stmt->fetch();
+                $versionActual = (int)($filaActual['version'] ?? 0);
                 if ($versionCliente !== $versionActual) {
                     $pdo->rollBack();
                     errorJson('Otra pantalla guardó cambios. Se recargarán los datos más recientes.', 409);
                 }
+                $estadoActual = $filaActual && $filaActual['datos'] !== null
+                    ? json_decode($filaActual['datos'], true) : null;
+                if (is_array($estadoActual)) {
+                    validarPermisosEstado($estadoActual, $in['datos'], $u);
+                } elseif (!esAdmin($u)) {
+                    $pdo->rollBack();
+                    errorJson('Un administrador debe cargar los datos iniciales.', 403);
+                }
+                // Respaldo automático del estado anterior (últimos 20).
+                guardarRespaldo($pdo, $filaActual['datos'] ?? null, $versionActual,
+                                'automatico', (int)$u['id']);
                 $nueva = $versionActual + 1;
                 $stmt = $pdo->prepare(
                     'UPDATE estado_app SET datos = ?, version = ?, actualizado_por = ? WHERE id = 1'
@@ -545,10 +774,16 @@ try {
             exigirCsrf();
             $f = facturamaExigirConfig($cfg);
             $in = cuerpoJson();
+            if ($f['modo'] === 'produccion') {
+                if (!esAdmin($u)) errorJson('Solo un administrador puede timbrar de verdad.', 403);
+                if (empty($in['confirmacionProduccion'])) {
+                    errorJson('Timbrar de verdad tiene validez fiscal: confírmalo explícitamente.', 422);
+                }
+            }
             $factura = is_array($in['factura'] ?? null) ? $in['factura'] : [];
             $emisor = is_array($in['emisor'] ?? null) ? $in['emisor'] : [];
             if (!empty($factura['facturamaId'])) {
-                errorJson('Esta factura ya se timbró en Facturama (' . $f['modo'] . '). No se duplica.', 409);
+                errorJson('Esta factura ya está timbrada. No se duplica.', 409);
             }
             [$payload, $errores, $avisos] = armarPayloadFacturama($factura, $emisor, $f['modo']);
             if ($payload === null) {
@@ -573,12 +808,12 @@ try {
 
         case 'facturama_cancelar': {
             if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
-            $u = exigirSesion();
+            $u = exigirAdmin();
             exigirCsrf();
             $f = facturamaExigirConfig($cfg);
             $in = cuerpoJson();
             $id = trim((string)($in['facturamaId'] ?? ''));
-            if ($id === '') errorJson('Falta el identificador de Facturama de esta factura.');
+            if ($id === '') errorJson('Esta factura aún no está timbrada.');
             [$http, $json] = facturamaLlamar(
                 $f, 'DELETE', '/api-lite/cfdis/' . rawurlencode($id) . '?motive=02');
             if ($http < 200 || $http >= 300) {
@@ -601,7 +836,7 @@ try {
             $in = cuerpoJson();
             $id = trim((string)($in['facturamaId'] ?? ''));
             $formato = strtolower(trim((string)($in['formato'] ?? 'xml')));
-            if ($id === '') errorJson('Falta el identificador de Facturama de esta factura.');
+            if ($id === '') errorJson('Esta factura aún no está timbrada.');
             if (!in_array($formato, ['xml', 'pdf'], true)) errorJson('Formato no válido: usa xml o pdf.');
             // Ruta multiemisor v4; respaldo: ruta clásica issuedLite.
             [$http, $json, $crudo] = facturamaLlamar(
@@ -620,11 +855,207 @@ try {
                 $contenido = base64_encode($crudo);
             }
             if ($contenido === null) {
-                errorJson('Facturama no devolvió el archivo ' . strtoupper($formato) . '.', 502);
+                errorJson('No se pudo descargar el archivo ' . strtoupper($formato) . '.', 502);
             }
             responder(['ok' => true, 'formato' => $formato,
                        'contentType' => $formato === 'pdf' ? 'application/pdf' : 'text/xml',
                        'contenidoBase64' => $contenido]);
+        }
+
+        case 'usuarios_listar': {
+            exigirAdmin();
+            asegurarSeguridad($pdo);
+            $stmt = $pdo->prepare(
+                'SELECT id, nombre, correo, rol, activo, creado_en FROM usuarios ORDER BY id'
+            );
+            $stmt->execute();
+            $lista = array_map(function ($x) {
+                $x['id'] = (int)$x['id']; $x['activo'] = (int)$x['activo'];
+                $x['rol'] = rolNormalizado($x['rol']);
+                return $x;
+            }, $stmt->fetchAll());
+            responder(['ok' => true, 'usuarios' => $lista]);
+        }
+
+        case 'usuario_crear': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            $in = cuerpoJson();
+            $nombre = trim((string)($in['nombre'] ?? ''));
+            $correo = strtolower(trim((string)($in['correo'] ?? '')));
+            $clave = (string)($in['clave'] ?? '');
+            $rol = (($in['rol'] ?? 'cajero') === 'admin') ? 'admin' : 'cajero';
+            if ($nombre === '' || strlen($nombre) > 120 || !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
+                errorJson('Escribe el nombre y un correo válido.');
+            }
+            validarClaveNueva($clave);
+            $stmt = $pdo->prepare('SELECT COUNT(*) FROM usuarios WHERE correo = ?');
+            $stmt->execute([$correo]);
+            if ((int)$stmt->fetchColumn() > 0) errorJson('Ese correo ya tiene usuario.', 409);
+            $stmt = $pdo->prepare(
+                'INSERT INTO usuarios (nombre, correo, clave_hash, rol) VALUES (?, ?, ?, ?)'
+            );
+            $stmt->execute([$nombre, $correo, password_hash($clave, PASSWORD_DEFAULT), $rol]);
+            auditar($pdo, (int)$u['id'], 'usuario_crear', 'usuarios',
+                    ['correo' => $correo, 'rol' => $rol]);
+            responder(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
+        }
+
+        case 'usuario_actualizar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            $in = cuerpoJson();
+            $id = (int)($in['id'] ?? 0);
+            $stmt = $pdo->prepare('SELECT id, nombre, correo, rol, activo FROM usuarios WHERE id = ?');
+            $stmt->execute([$id]);
+            $objetivo = $stmt->fetch();
+            if (!$objetivo) errorJson('Usuario no encontrado.', 404);
+            $rol = (($in['rol'] ?? $objetivo['rol']) === 'admin') ? 'admin' : 'cajero';
+            $activo = !empty($in['activo']) ? 1 : 0;
+            if ($id === (int)$u['id'] && ($rol !== 'admin' || !$activo)) {
+                errorJson('No puedes quitarte tu propio acceso de administrador.', 422);
+            }
+            if (rolNormalizado($objetivo['rol']) === 'admin' && ($rol !== 'admin' || !$activo)) {
+                $stmt = $pdo->prepare(
+                    "SELECT COUNT(*) FROM usuarios WHERE rol = 'admin' AND activo = 1 AND id <> ?"
+                );
+                $stmt->execute([$id]);
+                if ((int)$stmt->fetchColumn() === 0) {
+                    errorJson('Debe quedar al menos un administrador activo.', 422);
+                }
+            }
+            $stmt = $pdo->prepare('UPDATE usuarios SET rol = ?, activo = ? WHERE id = ?');
+            $stmt->execute([$rol, $activo, $id]);
+            auditar($pdo, (int)$u['id'], 'usuario_actualizar', 'usuarios',
+                    ['correo' => $objetivo['correo'], 'rol' => $rol, 'activo' => $activo]);
+            responder(['ok' => true]);
+        }
+
+        case 'usuario_clave': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            $in = cuerpoJson();
+            $id = (int)($in['id'] ?? 0);
+            $clave = (string)($in['clave'] ?? '');
+            validarClaveNueva($clave);
+            $stmt = $pdo->prepare('SELECT correo FROM usuarios WHERE id = ?');
+            $stmt->execute([$id]);
+            $correo = $stmt->fetchColumn();
+            if ($correo === false) errorJson('Usuario no encontrado.', 404);
+            $stmt = $pdo->prepare('UPDATE usuarios SET clave_hash = ? WHERE id = ?');
+            $stmt->execute([password_hash($clave, PASSWORD_DEFAULT), $id]);
+            auditar($pdo, (int)$u['id'], 'usuario_clave', 'usuarios', ['correo' => $correo]);
+            responder(['ok' => true]);
+        }
+
+        case 'respaldo_descargar': {
+            $u = exigirAdmin();
+            exigirCsrf();
+            $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1');
+            $stmt->execute();
+            $fila = $stmt->fetch();
+            auditar($pdo, (int)$u['id'], 'respaldo_descargar', 'estado_app');
+            responder(['ok' => true,
+                       'fecha' => date('c'),
+                       'version' => $fila ? (int)$fila['version'] : 0,
+                       'datos' => $fila && $fila['datos'] !== null
+                           ? json_decode($fila['datos'], true) : null]);
+        }
+
+        case 'respaldos_listar': {
+            exigirAdmin();
+            asegurarSeguridad($pdo);
+            $stmt = $pdo->prepare(
+                'SELECT r.id, r.version, r.motivo, r.creado_en, u.nombre AS creado_por_nombre
+                 FROM respaldos_estado r LEFT JOIN usuarios u ON u.id = r.creado_por
+                 ORDER BY r.id DESC LIMIT 20'
+            );
+            $stmt->execute();
+            responder(['ok' => true, 'respaldos' => $stmt->fetchAll()]);
+        }
+
+        case 'respaldo_restaurar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            $in = cuerpoJson();
+            if (empty($in['confirmacion'])) {
+                errorJson('Confirma la restauración: reemplaza los datos actuales.', 422);
+            }
+            $id = (int)($in['id'] ?? 0);
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1 FOR UPDATE');
+            $stmt->execute();
+            $actual = $stmt->fetch();
+            $stmt = $pdo->prepare('SELECT datos, version FROM respaldos_estado WHERE id = ?');
+            $stmt->execute([$id]);
+            $respaldo = $stmt->fetch();
+            if (!$respaldo) { $pdo->rollBack(); errorJson('Respaldo no encontrado.', 404); }
+            guardarRespaldo($pdo, $actual['datos'] ?? null, (int)($actual['version'] ?? 0),
+                            'antes_de_restaurar', (int)$u['id']);
+            $nueva = (int)($actual['version'] ?? 0) + 1;
+            $stmt = $pdo->prepare(
+                'UPDATE estado_app SET datos = ?, version = ?, actualizado_por = ? WHERE id = 1'
+            );
+            $stmt->execute([$respaldo['datos'], $nueva, (int)$u['id']]);
+            $pdo->commit();
+            auditar($pdo, (int)$u['id'], 'respaldo_restaurar', 'estado_app',
+                    ['respaldoId' => $id, 'version' => $nueva]);
+            responder(['ok' => true, 'version' => $nueva]);
+        }
+
+        case 'auditoria_listar': {
+            exigirAdmin();
+            $stmt = $pdo->prepare(
+                'SELECT a.id, a.accion, a.entidad, a.detalle, a.creado_en, u.nombre AS usuario_nombre
+                 FROM auditoria a LEFT JOIN usuarios u ON u.id = a.usuario_id
+                 ORDER BY a.id DESC LIMIT 100'
+            );
+            $stmt->execute();
+            responder(['ok' => true, 'auditoria' => $stmt->fetchAll()]);
+        }
+
+        case 'borrar_todo': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            $in = cuerpoJson();
+            if (($in['confirmacion'] ?? '') !== 'BORRAR') {
+                errorJson('Escribe BORRAR para confirmar.', 422);
+            }
+            $vacio = [
+                'clientes' => [], 'productos' => [], 'cuentas' => [],
+                'ventas' => [], 'facturas' => [], 'abonos' => [],
+                'sucursales' => [], 'cotizaciones' => [], 'devoluciones' => [],
+                'folioVenta' => 1, 'folioFactura' => 1,
+                'folioCotizacion' => 1, 'folioDevolucion' => 1,
+                'sucursalActualId' => null,
+                'emisor' => ['razonSocial' => 'ESTEBAN', 'rfc' => '',
+                             'regimen' => '616', 'cp' => ''],
+            ];
+            $pdo->beginTransaction();
+            $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1 FOR UPDATE');
+            $stmt->execute();
+            $actual = $stmt->fetch();
+            // Respaldo previo: se puede restaurar desde Ajustes → Respaldos.
+            guardarRespaldo($pdo, $actual['datos'] ?? null,
+                            (int)($actual['version'] ?? 0), 'antes_de_borrar_todo', (int)$u['id']);
+            $nueva = (int)($actual['version'] ?? 0) + 1;
+            $stmt = $pdo->prepare(
+                'UPDATE estado_app SET datos = ?, version = ?, actualizado_por = ? WHERE id = 1'
+            );
+            // Los usuarios NO se tocan: el administrador conserva su acceso.
+            $stmt->execute([json_encode($vacio, JSON_UNESCAPED_UNICODE), $nueva, (int)$u['id']]);
+            $pdo->commit();
+            auditar($pdo, (int)$u['id'], 'borrar_todo', 'estado_app', ['version' => $nueva]);
+            responder(['ok' => true, 'version' => $nueva, 'datos' => $vacio]);
         }
 
         default:
