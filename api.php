@@ -264,8 +264,15 @@ function validarDatos(array $d): void {
         }
         if (count($d[$clave]) > 20000) errorJson('Demasiados registros en ' . $clave . '.', 413);
     }
+    foreach (['cortes','movimientosCaja','kardex','apartados','vendedores',
+              'categorias','marcas'] as $clave) {
+        if (isset($d[$clave]) && (!is_array($d[$clave]) || count($d[$clave]) > 20000)) {
+            errorJson('Datos no válidos en ' . $clave . '.', 413);
+        }
+    }
     // Folios únicos en servidor: ventas, facturas, cotizaciones, devoluciones.
-    foreach (['ventas','facturas','cotizaciones','devoluciones'] as $clave) {
+    foreach (['ventas','facturas','cotizaciones','devoluciones','cortes','apartados'] as $clave) {
+        if (!isset($d[$clave]) || !is_array($d[$clave])) continue;
         $vistos = [];
         foreach ($d[$clave] as $item) {
             $folio = is_array($item) ? (string)($item['folio'] ?? '') : '';
@@ -310,12 +317,12 @@ function validarPermisosEstado(array $actual, array $nuevo, array $usuario): voi
     $denegar = function (string $que): void {
         errorJson('Tu rol de cajero no puede ' . $que . '. Pide ayuda a un administrador.', 403);
     };
-    foreach (['emisor', 'sucursales', 'cuentas'] as $seccion) {
+    foreach (['emisor', 'sucursales', 'cuentas', 'negocio', 'vendedores'] as $seccion) {
         if (canonico($actual[$seccion] ?? null) !== canonico($nuevo[$seccion] ?? null)) {
             $denegar('cambiar ajustes, sucursales ni cuentas');
         }
     }
-    foreach (['productos' => ['stock'], 'clientes' => ['puntos']] as $seccion => $libres) {
+    foreach (['productos' => ['stock', 'stockSucursales'], 'clientes' => ['puntos']] as $seccion => $libres) {
         $antes = porId(is_array($actual[$seccion] ?? null) ? $actual[$seccion] : []);
         $despues = porId(is_array($nuevo[$seccion] ?? null) ? $nuevo[$seccion] : []);
         if (count($antes) !== count($despues)) $denegar('crear ni borrar en catálogos');
@@ -326,7 +333,7 @@ function validarPermisosEstado(array $actual, array $nuevo, array $usuario): voi
             if (canonico($a) !== canonico($b)) $denegar('editar catálogos');
         }
     }
-    foreach (['cotizaciones', 'devoluciones', 'abonos'] as $seccion) {
+    foreach (['cotizaciones', 'devoluciones', 'abonos', 'cortes', 'movimientosCaja', 'kardex', 'apartados'] as $seccion) {
         $antes = porId(is_array($actual[$seccion] ?? null) ? $actual[$seccion] : []);
         $despues = porId(is_array($nuevo[$seccion] ?? null) ? $nuevo[$seccion] : []);
         foreach ($antes as $id => $itemAntes) {
@@ -334,6 +341,16 @@ function validarPermisosEstado(array $actual, array $nuevo, array $usuario): voi
             if (($itemAntes['estado'] ?? '') !== 'cancelada'
                 && ($despues[$id]['estado'] ?? '') === 'cancelada') {
                 $denegar('cancelar registros');
+            }
+        }
+    }
+    // Histórico operativo inmutable para cajero: solo se agregan registros.
+    foreach (['cortes', 'movimientosCaja', 'kardex'] as $seccion) {
+        $antes = porId(is_array($actual[$seccion] ?? null) ? $actual[$seccion] : []);
+        $despues = porId(is_array($nuevo[$seccion] ?? null) ? $nuevo[$seccion] : []);
+        foreach ($antes as $id => $itemAntes) {
+            if (!isset($despues[$id]) || canonico($itemAntes) !== canonico($despues[$id])) {
+                $denegar('modificar el histórico de caja e inventario');
             }
         }
     }
@@ -483,13 +500,59 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
                      '); ISR, intereses o puntos aún no se mandan a Facturama en esta etapa';
     }
     if ($errores) return [null, array_values(array_unique($errores)), $avisos];
+    $tipoDocumento = (string)($factura['tipoDocumento'] ?? 'factura');
+    if ($tipoDocumento === 'complementoPago') {
+        // REP: CFDI tipo P, total cero, concepto genérico y nodo de pagos.
+        $pago = is_array($factura['pago'] ?? null) ? $factura['pago'] : [];
+        $uuidRel = trim((string)($pago['uuidRelacionado'] ?? ''));
+        if ($uuidRel === '' || stripos($uuidRel, 'DEMO') === 0) {
+            $errores[] = 'que la factura original esté timbrada para relacionar el pago';
+        }
+        if ((float)($pago['monto'] ?? 0) <= 0) $errores[] = 'el monto del pago recibido';
+        if ($errores) return [null, array_values(array_unique($errores)), $avisos];
+        $receiver['CfdiUse'] = 'CP01';
+        $folioNum = preg_replace('/\D+/', '', (string)($factura['folio'] ?? ''));
+        return [[
+            'NameId' => '14',
+            'Folio' => $folioNum !== '' ? (string)(int)$folioNum : '1',
+            'CfdiType' => 'P',
+            'ExpeditionPlace' => $cpExpedicion,
+            'Currency' => 'XXX',
+            'Issuer' => ['Rfc' => $rfcEmisor, 'Name' => $nombreEmisor, 'FiscalRegime' => $regimenEmisor],
+            'Receiver' => $receiver,
+            'Items' => [[
+                'ProductCode' => '84111506', 'Description' => 'Pago',
+                'Unit' => 'ACT · Actividad', 'UnitCode' => 'ACT',
+                'UnitPrice' => 0, 'Quantity' => 1, 'Subtotal' => 0,
+                'TaxObject' => '01', 'Total' => 0,
+            ]],
+            'Complement' => ['Payments' => [[
+                'Date' => (string)($pago['fecha'] ?? date('Y-m-d')) . 'T12:00:00',
+                'PaymentForm' => (string)($factura['formaPagoSat'] ?? '03'),
+                'Currency' => 'MXN',
+                'Amount' => r2f((float)$pago['monto']),
+                'RelatedDocuments' => [[
+                    'Uuid' => $uuidRel,
+                    'Serie' => (string)($factura['serie'] ?? ''),
+                    'Folio' => (string)($pago['folioRelacionado'] ?? ''),
+                    'Currency' => 'MXN',
+                    'PaymentMethod' => 'PPD',
+                    'PartialityNumber' => max(1, (int)($pago['parcialidad'] ?? 1)),
+                    'PreviousBalanceAmount' => r2f((float)($pago['saldoAnterior'] ?? 0)),
+                    'AmountPaid' => r2f((float)$pago['monto']),
+                    'ImpSaldoInsoluto' => r2f((float)($pago['saldoInsoluto'] ?? 0)),
+                    'TaxObject' => '02',
+                ]],
+            ]]],
+        ], [], $avisos];
+    }
     $formaPago = (string)($factura['formaPagoSat'] ?? '99');
     if (!in_array($formaPago, ['01','02','03','04','28','99'], true)) $formaPago = '99';
     $folioNumerico = preg_replace('/\D+/', '', (string)($factura['folio'] ?? ''));
     $payload = [
-        'NameId' => '1',
+        'NameId' => $tipoDocumento === 'notaCredito' ? '2' : '1',
         'Folio' => $folioNumerico !== '' ? (string)(int)$folioNumerico : '1',
-        'CfdiType' => 'I',
+        'CfdiType' => $tipoDocumento === 'notaCredito' ? 'E' : 'I',
         'PaymentForm' => $formaPago,
         'PaymentMethod' => (($factura['metodoPago'] ?? 'PUE') === 'PPD') ? 'PPD' : 'PUE',
         'ExpeditionPlace' => $cpExpedicion,
@@ -498,6 +561,23 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
         'Receiver' => $receiver,
         'Items' => $conceptos,
     ];
+    if (!empty($factura['serie'])) $payload['Serie'] = (string)$factura['serie'];
+    if ($tipoDocumento === 'notaCredito') {
+        $rel = is_array($factura['relacion'] ?? null) ? $factura['relacion'] : [];
+        $uuidRel = trim((string)($rel['uuid'] ?? ''));
+        if ($uuidRel === '' || stripos($uuidRel, 'DEMO') === 0) {
+            return [null, ['que la factura original esté timbrada para relacionar la nota de crédito'], $avisos];
+        }
+        $payload['CfdiRelations'] = [['Type' => '01', 'Cfdi' => [['Uuid' => $uuidRel]]]];
+    }
+    if ($tipoDocumento === 'global') {
+        $g = is_array($factura['global'] ?? null) ? $factura['global'] : [];
+        $payload['GlobalInformation'] = [
+            'Periodicity' => (string)($g['periodicidad'] ?? '04'),
+            'Months' => (string)($g['meses'] ?? date('m')),
+            'Year' => (int)($g['anio'] ?? date('Y')),
+        ];
+    }
     return [$payload, [], $avisos];
 }
 
@@ -748,7 +828,8 @@ try {
             exigirSesion();
             $nombre = (string)($_GET['nombre'] ?? '');
             $permitidas = ['sucursales','clientes','productos','cuentas','ventas',
-                           'facturas','abonos','cotizaciones','devoluciones'];
+                           'facturas','abonos','cotizaciones','devoluciones',
+                           'cortes','movimientosCaja','kardex','apartados','vendedores'];
             if (!in_array($nombre, $permitidas, true)) errorJson('Entidad no válida.');
             $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1');
             $stmt->execute();
@@ -814,8 +895,14 @@ try {
             $in = cuerpoJson();
             $id = trim((string)($in['facturamaId'] ?? ''));
             if ($id === '') errorJson('Esta factura aún no está timbrada.');
-            [$http, $json] = facturamaLlamar(
-                $f, 'DELETE', '/api-lite/cfdis/' . rawurlencode($id) . '?motive=02');
+            $motivo = (string)($in['motivo'] ?? '02');
+            if (!in_array($motivo, ['01', '02', '03', '04'], true)) $motivo = '02';
+            $ruta = '/api-lite/cfdis/' . rawurlencode($id) . '?motive=' . $motivo;
+            $sustituto = trim((string)($in['uuidSustituto'] ?? ''));
+            if ($motivo === '01' && $sustituto !== '') {
+                $ruta .= '&uuidReplacement=' . rawurlencode($sustituto);
+            }
+            [$http, $json] = facturamaLlamar($f, 'DELETE', $ruta);
             if ($http < 200 || $http >= 300) {
                 errorJson(facturamaErrorClaro($json, $http, $f['modo']), 502);
             }
@@ -1034,8 +1121,14 @@ try {
                 'clientes' => [], 'productos' => [], 'cuentas' => [],
                 'ventas' => [], 'facturas' => [], 'abonos' => [],
                 'sucursales' => [], 'cotizaciones' => [], 'devoluciones' => [],
+                'cortes' => [], 'movimientosCaja' => [], 'kardex' => [],
+                'apartados' => [], 'vendedores' => [], 'categorias' => [], 'marcas' => [],
                 'folioVenta' => 1, 'folioFactura' => 1,
                 'folioCotizacion' => 1, 'folioDevolucion' => 1,
+                'folioApartado' => 1, 'folioCorte' => 1,
+                'negocio' => ['nombre' => '', 'logo' => '🧾',
+                              'mensajeTicket' => '¡Gracias por tu compra!',
+                              'telefono' => '', 'redes' => '', 'anchoTicket' => 80],
                 'sucursalActualId' => null,
                 'emisor' => ['razonSocial' => 'ESTEBAN', 'rfc' => '',
                              'regimen' => '616', 'cp' => ''],

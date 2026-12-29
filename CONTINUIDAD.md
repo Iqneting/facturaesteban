@@ -394,3 +394,52 @@ fuera de `public_html` creándose en paralelo, formato
   (servidor). Pruebas: node --check OK, onclick 77/77, gradient=0,
   simulaciones 20/20, balance PHP. Sin PHP local: borrado/restauración
   reales por verificar en servidor. No subido a GitHub en esta tarea.
+- 2026-12-28 auditoría integral «contempla todo lo que debe tener un
+  sistema» + Cobrar compacto. Lista de cotejo:
+  ✅ Ya estaba: POS por pasos, e-ticket QR, facturar desde venta, catálogos
+  CRUD (sucursales/productos/clientes/cuentas), cotizaciones, devoluciones,
+  puntos, crédito/abonos, escáner, sucursales, MariaDB+login+roles,
+  blindaje, respaldos, auditoría, borrar todo, ojito, etiquetas limpias,
+  menú móvil tipo app, Facturama modo prueba (timbrar/cancelar/descargar).
+  🆕 Agregado: 💵 Caja (apertura/fondo, gastos, retiros, ingresos, corte
+  con esperado vs contado y diferencia, historial e impresión);
+  🏬 inventario por sucursal (existencia por sucursal, ajuste con motivo,
+  alerta stock bajo/agotado con mínimo por producto, kardex de
+  movimientos venta/cancelación/devolución/apartado/ajuste, costo y
+  precio mayoreo desde 10 piezas); 📌 apartados (anticipo, abonos,
+  entrega al liquidar, cancelación regresa stock); 📊 reportes
+  (hoy/semana/mes/todo, vendido vs facturado, utilidad estimada con
+  costo, más vendidos con barra, por sucursal/vendedor/categoría/forma
+  de pago, exportar CSV para Excel: ventas/facturas/clientes/productos/
+  inventario); ventas con filtro por fecha; compartir ticket/factura por
+  WhatsApp y correo, ticket térmico 58/80 mm configurable, mensaje y
+  redes del negocio en ticket; 👥 factura global hoy/semana/mes,
+  ↩️ nota de crédito relacionada (uso G02), 💳 complemento de pago desde
+  abono, motivos de cancelación SAT 01-04 (con sustituto en 01), series
+  por sucursal; cliente con WhatsApp, estado de cuenta e historial,
+  recordatorio de cobro por WhatsApp; 🧑‍💼 vendedores con comisión de
+  referencia; configuración del negocio (nombre, logo emoji, teléfono,
+  redes, mensaje, ancho ticket); 📱 app instalable (manifest.webmanifest
+  + icono.svg + sw.js que nunca cachea api.php); ❓ guía rápida.
+  Servidor: cajero puede caja/apartados/kardex (solo agregar; histórico
+  inmutable), stock por sucursal libre al vender, negocio/vendedores
+  congelados, costo/mayoreo protegidos por la regla de productos;
+  payload de timbrado por tipo (global con GlobalInformation, nota de
+  crédito tipo E relacionada, complemento tipo P con nodo de pagos;
+  exige factura original timbrada), cancelación con motivo elegido.
+  Cobrar/Facturar/e-ticket compactos: total en fila, tarjetas bajas
+  horizontales (toques ≥54-56px), pregunta y cliente compactos, pie
+  fijo sin tapar; en móvil sin descripciones chicas. Se ve de una sin
+  scroll en el flujo principal (más opciones sigue colapsado).
+  ⏳ Falta y por qué: timbrado real (cuenta/sellos de producción),
+  correo automático desde servidor y autofactura pública real (página
+  pública con folio+RFC y protección antiabuso; hoy el QR es de prueba
+  y compartir va por WhatsApp/correo del equipo), validación fina de
+  stock por delta en servidor, costo oculto al cajero en el payload
+  (exige filtrar en servidor), repo privado, 2FA, CSP con nonces.
+  Fuera de alcance: CRM, Pedidos y Rutas (otro sistema).
+  Pruebas: node --check OK, gradient=0, onclick sin handlers faltantes,
+  CSS balanceado, simulación Node (stock por sucursal, kardex, mayoreo,
+  corte esperado $700, global agrupa y marca, nota relacionada, export
+  CSV) OK. Sin PHP local: payloads nuevos y roles por verificar en
+  servidor/navegador real tras desplegar. No subido a GitHub.

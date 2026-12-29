@@ -133,3 +133,17 @@ Esteban, cambiando `facturama_modo` a `'produccion'` en config.php.
   devoluciones (cancelar con stock revertido), ventas/facturas (cancelar
   con motivo e historial; timbradas nunca se borran en silencio),
   vendedor/notas de la venta y datos del receptor antes de timbrar.
+
+## Sistema completo (auditoría 2026-12-28)
+Además del flujo venta → e-ticket → factura: **Caja** (apertura, gastos,
+retiros, corte esperado vs contado), **Inventario por sucursal** (ajuste
+con motivo, stock bajo, kardex, costo, mayoreo), **Apartados**,
+**Reportes** con exportación CSV para Excel, **factura global, nota de
+crédito y complemento de pago** preparados en modo prueba (el timbrado
+real de cada tipo exige la factura original timbrada y la cuenta de
+producción), motivos de cancelación SAT 01-04, series por sucursal,
+estado de cuenta por cliente con recordatorio por WhatsApp, ticket
+térmico 58/80 mm, configuración del negocio, guía rápida y **app
+instalable** (`manifest.webmanifest`, `icono.svg`, `sw.js`; el service
+worker nunca cachea `api.php`). El paso Cobrar se ve de una, sin scroll.
+CRM, Pedidos y Rutas son de otro sistema y no están incluidos.

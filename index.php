@@ -25,6 +25,13 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1764A5">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icono.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>Ventas y facturación · Esteban</title>
 <style>
   :root{
@@ -927,6 +934,42 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   .btn-ojito:focus-visible{outline:3px solid var(--azul);outline-offset:2px}
   .ayuda{color:var(--suave);font-size:14px;margin:6px 2px 0;line-height:1.45}
   body.rol-cajero .solo-admin{display:none!important}
+
+  /* ===== Cobrar/Facturar/e-ticket de una, sin scroll ===== */
+  .modal{padding:18px 20px}
+  .pasos{margin:0 0 8px}
+  .paso{font-size:14px;gap:6px}
+  .paso .bola{width:30px;height:30px;flex-basis:30px;font-size:15px}
+  .total-gigante{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;
+    padding:10px 14px;margin:2px 0 8px;border-radius:18px;text-align:left}
+  .total-gigante .lab{font-size:13px}
+  .total-gigante .cifra{font-size:38px;line-height:1}
+  .total-gigante .desglose{font-size:13px;width:100%;text-align:center}
+  .pregunta{font-size:16px;margin:10px 0 6px}
+  .opciones{gap:8px}
+  .opcion{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;
+    padding:10px 8px;min-height:56px;border-radius:16px;font-size:15px;line-height:1.15}
+  .opcion .ic{display:inline;font-size:24px;margin:0}
+  .opcion small{display:inline;font-size:12px;margin:0}
+  .tarjeta-cliente{padding:10px 14px;min-height:56px;border-radius:16px;font-size:16px;gap:10px}
+  .tarjeta-cliente .ic{font-size:24px}
+  .btn-mas{padding:11px;min-height:48px;margin-top:10px;border-radius:14px}
+  .btn-gigante{padding:16px;font-size:21px;margin-top:10px;border-radius:18px;min-height:60px}
+  .btn-volver{padding:11px;font-size:15px;margin-top:8px;min-height:48px;border-radius:14px}
+  .btn-terminar{padding:14px;font-size:18px;margin-top:8px;min-height:56px;border-radius:16px}
+  .ok{padding:10px 14px;margin:8px 0}
+  .ticket{padding:14px;margin:8px 0}
+  .ticket .qr{width:150px;height:150px}
+  .exito-check{width:64px;height:64px;margin:2px auto}
+  @media(max-width:560px){
+    .modal{padding:14px 14px 16px}
+    .total-gigante .cifra{font-size:32px}
+    .opciones.tres{grid-template-columns:repeat(3,1fr)}
+    .opcion{font-size:13px;padding:8px 4px;min-height:54px;gap:4px}
+    .opcion .ic{font-size:20px}
+    .opcion small{display:none}
+    .ticket .qr{width:128px;height:128px}
+  }
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -934,6 +977,8 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     .modal{max-height:none;overflow:visible;width:100%;padding:0;opacity:1;transform:none;box-shadow:none;border:0}
     .pie-modal,.modal .acciones{position:static;box-shadow:none;background:#fff;backdrop-filter:none}
     #confeti,.punto-vuelo{display:none!important}
+    body[data-ancho-ticket="58"] .modal{width:58mm;margin:0 auto;font-size:12px}
+    body[data-ancho-ticket="80"] .modal{width:80mm;margin:0 auto;font-size:13px}
   }
 </style>
 </head>
@@ -949,6 +994,7 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     <span class="badge-sync" id="estadoSync">💾 Guardado en este equipo</span>
     <button class="btn-salir" id="btnEntrar" style="display:none" onclick="abrirLogin(loginEstado.crearAdmin)">🔐 Entrar</button>
     <button class="btn-salir" id="btnSalir" style="display:none" onclick="salirBackend()">👤 Salir</button>
+    <button class="btn-ajustes" aria-label="Ayuda" onclick="abrirAyuda()">❓</button>
     <button class="btn-ajustes solo-admin" aria-label="Ajustes" onclick="abrirAjustes()">⚙️</button>
   </header>
 
@@ -968,6 +1014,10 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
       <button class="card" onclick="ir('catalogos')"><div class="icono">📦</div><div class="num" id="numCatalogo">0</div><div class="lab">Catálogo</div></button>
       <button class="card" onclick="catalogo='sucursales';ir('catalogos')"><div class="icono">🏪</div><div class="num" id="numSucursales">0</div><div class="lab">Sucursales</div></button>
       <button class="card" onclick="ir('cotizaciones')"><div class="icono">📋</div><div class="num" id="numCotizaciones">0</div><div class="lab">Cotizaciones</div></button>
+      <button class="card" onclick="ir('caja')"><div class="icono">💵</div><div class="num" id="numCaja">$0</div><div class="lab">Caja de hoy</div></button>
+      <button class="card" onclick="ir('apartados')"><div class="icono">📌</div><div class="num" id="numApartados">0</div><div class="lab">Apartados</div></button>
+      <button class="card" onclick="ir('reportes')"><div class="icono">📊</div><div class="num">›</div><div class="lab">Reportes</div></button>
+      <button class="card" onclick="abrirInventario()"><div class="icono">🏪</div><div class="num" id="numStockBajo">0</div><div class="lab">Stock bajo</div></button>
     </div>
     <div class="fila-titulo"><h2>🧾 Últimas ventas</h2>
       <button class="btn sec derecha solo-admin" onclick="cargarEjemplo()">🧪 Ejemplo</button>
@@ -1002,13 +1052,15 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
       <button class="btn" onclick="ir('vender')">＋ Nueva venta</button></div>
     <div class="resumen-sucursales" id="resumenVentas"></div>
     <input class="buscar" id="buscarVenta" placeholder="🔎 Buscar folio, cliente, vendedor o sucursal" oninput="pintarVentas()">
+    <div class="chips" id="filtrosVentaFecha"></div>
     <div class="chips" id="filtrosVenta"></div>
     <div class="chips" id="filtrosVentaSucursal"></div>
     <div class="lista" id="listaVentas"></div>
   </section>
 
   <section class="seccion" id="sec-facturas">
-    <div class="fila-titulo"><h2>📄 Facturas</h2><span class="detalle">Se generan desde una venta</span></div>
+    <div class="fila-titulo"><h2>📄 Facturas</h2><span class="detalle">Se generan desde una venta</span>
+      <button class="btn sec derecha" onclick="abrirFacturaGlobal()">👥 Factura global</button></div>
     <input class="buscar" id="buscarFactura" placeholder="🔎 Buscar folio, cliente o RFC" oninput="pintarFacturas()">
     <div class="chips" id="filtrosFactura"></div>
     <div class="chips" id="filtrosFacturaSucursal"></div>
@@ -1028,6 +1080,21 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   <section class="seccion" id="sec-devoluciones">
     <div class="fila-titulo"><h2>↩️ Devoluciones</h2><span class="detalle">Se hacen desde una venta</span></div>
     <div class="lista" id="listaDevoluciones"></div>
+  </section>
+
+  <section class="seccion" id="sec-caja">
+    <div class="fila-titulo"><h2>💵 Caja</h2><span class="detalle">Apertura, gastos y corte del turno</span></div>
+    <div id="contenidoCaja"></div>
+  </section>
+
+  <section class="seccion" id="sec-apartados">
+    <div class="fila-titulo"><h2>📌 Apartados</h2><button class="btn derecha" onclick="ir('vender')">＋ Apartar en Vender</button></div>
+    <div class="lista" id="listaApartados"></div>
+  </section>
+
+  <section class="seccion" id="sec-reportes">
+    <div class="fila-titulo"><h2>📊 Reportes</h2><span class="detalle">Cómo va el negocio, de un vistazo</span></div>
+    <div id="contenidoReportes"></div>
   </section>
 
   <section class="seccion" id="sec-catalogos">
@@ -1084,7 +1151,7 @@ function alternarClave(btn){
 }
 
 let datos=cargar();
-let vista="inicio", filtroVenta="todas", filtroFactura="todas", catalogo="productos";
+let vista="inicio", filtroVenta="todas", filtroFactura="todas", catalogo="productos", filtroFechaVenta="todo";
 let filtroVentaSucursal="todas", filtroFacturaSucursal="todas";
 let pos=nuevoPos();
 let pago=null; // estado del cuadro de pago mientras se verifica la venta
@@ -1092,17 +1159,8 @@ let pago=null; // estado del cuadro de pago mientras se verifica la venta
 function cargar(){
   let d=null;
   try{d=JSON.parse(localStorage.getItem(CLAVE));}catch(e){}
-  if(!d||!Array.isArray(d.ventas))
-    d={clientes:[],productos:[],cuentas:[],ventas:[],facturas:[],abonos:[],folioVenta:1,folioFactura:1};
-  /* Migración: datos viejos sin sucursales/puntos/etc. siguen funcionando. */
-  d.clientes=d.clientes||[];d.productos=d.productos||[];d.cuentas=d.cuentas||[];
-  d.facturas=d.facturas||[];d.abonos=d.abonos||[];
-  d.sucursales=d.sucursales||[];d.cotizaciones=d.cotizaciones||[];d.devoluciones=d.devoluciones||[];
-  d.folioCotizacion=d.folioCotizacion||1;d.folioDevolucion=d.folioDevolucion||1;
-  d.sucursalActualId=d.sucursalActualId||null;
-  d.emisor=d.emisor||{razonSocial:"ESTEBAN",rfc:"",regimen:"616",cp:""};
-  d.clientes.forEach(c=>{if(c.puntos===undefined)c.puntos=0;});
-  return d;
+  if(!d||!Array.isArray(d.ventas))d={ventas:[]};
+  return normalizarDatos(d);
 }
 function guardar(){
   localStorage.setItem(CLAVE,JSON.stringify(datos));
@@ -1146,8 +1204,11 @@ function desglose(items,ajustes){
 function itemsCarrito(){
   return Object.entries(pos.items).filter(([,cant])=>cant>0).map(([id,cantidad])=>{
     const p=productoDe(id);
-    return {productoId:id,nombre:p.nombre,tipo:p.tipo,cantidad,precio:p.precio,
-            iva:p.iva,clave:p.clave,unidad:p.unidad,importe:r2(cantidad*p.precio)};
+    const precio=(p.precioMayoreo>0&&cantidad>=10)?p.precioMayoreo:p.precio;
+    return {productoId:id,nombre:p.nombre,tipo:p.tipo,cantidad,precio,
+            costo:p.costo||0,categoria:p.categoria||"",marca:p.marca||"",
+            mayoreo:precio!==p.precio,
+            iva:p.iva,clave:p.clave,unidad:p.unidad,importe:r2(cantidad*precio)};
   });
 }
 
@@ -1326,6 +1387,7 @@ const VISTAS=[
   ["inicio","🏠","Inicio"],["vender","🛒","Vender"],["ventas","🧾","Ventas"],
   ["facturas","📄","Facturas"],["cobrar","💳","Por cobrar"],
   ["cotizaciones","📋","Cotizaciones"],["devoluciones","↩️","Devoluciones"],
+  ["caja","💵","Caja"],["apartados","📌","Apartados"],["reportes","📊","Reportes"],
   ["catalogos","📦","Catálogos"]
 ];
 function pintarNav(){
@@ -1337,7 +1399,7 @@ function pintarNav(){
       ["facturas","📄","Facturas"],["catalogos","📦","Catálogo"]]
     :[["inicio","🏠","Inicio"],["ventas","🧾","Ventas"],["vender","🛒","Vender"],
       ["facturas","📄","Facturas"],["cobrar","💳","Por cobrar"]];
-  const activaMovil={cobrar:"ventas",cotizaciones:"ventas",devoluciones:"ventas"}[vista]||vista;
+  const activaMovil={cobrar:"ventas",cotizaciones:"ventas",devoluciones:"ventas",caja:"inicio",apartados:"inicio",reportes:"inicio"}[vista]||vista;
   document.getElementById("navMovil").innerHTML=movil.map(([id,ic,tx])=>
     `<button type="button" class="${id==="vender"?"nav-vender ":""}${activaMovil===id?"activa":""}"
       aria-label="${tx}"${activaMovil===id?' aria-current="page"':""}
@@ -1360,6 +1422,8 @@ function pintarTodo(){
   pintarResumen();pintarProductos();pintarCarrito();
   pintarVentas();pintarFacturas();pintarCobrar();pintarCatalogo();
   pintarCotizaciones();pintarDevoluciones();
+  pintarCaja();pintarApartados();pintarReportes();
+  document.body.dataset.anchoTicket=String(datos.negocio.anchoTicket||80);
 }
 function htmlSelectorSucursal(){
   const s=sucursalActual();
@@ -1420,6 +1484,14 @@ function pintarResumen(){
   animarNumero(document.getElementById("numSucursales"),sucursalesActivas().length,enteroAnim);
   animarNumero(document.getElementById("numCotizaciones"),
     datos.cotizaciones.filter(c=>c.estado==="abierta").length,enteroAnim);
+  const elCaja=document.getElementById("numCaja");
+  if(elCaja)animarNumero(elCaja,resumenCaja(hoy(),sucursalActual()?sucursalActual().id:null).esperado,dinero);
+  const elAp=document.getElementById("numApartados");
+  if(elAp)animarNumero(elAp,datos.apartados.filter(a=>a.estado==="apartado").length,enteroAnim);
+  const elSb=document.getElementById("numStockBajo");
+  if(elSb)animarNumero(elSb,datos.productos.filter(p=>p.tipo==="producto"&&
+    p.stock!==null&&p.stock!==undefined&&
+    (stockEn(p,sucursalActual()?sucursalActual().id:null)??0)<=(p.stockMinimo??3)).length,enteroAnim);
   const rs=document.getElementById("resumenSucursales");
   if(rs)rs.innerHTML=sucursalesActivas().length>1?sucursalesActivas().map(s=>`
     <button class="mini-sucursal" onclick="elegirSucursal('${s.id}')">
@@ -1513,6 +1585,7 @@ function pintarProductos(){
   document.getElementById("listaProductos").innerHTML=lista.length?lista.map(p=>{
     const cant=pos.items[p.id]||0;
     const conStock=p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined;
+    const existencia=conStock?stockEn(p,sucursalActual()?sucursalActual().id:null):null;
     return `<div class="producto ${cant?"en-carrito":""}" data-producto="${p.id}" role="button"
         aria-label="Agregar ${esc(p.nombre)}" onclick="cambiarCantidad('${p.id}',1,this)">
       <div class="cabecera-pos" style="background:${colorSuavePos(p.categoria||p.nombre)}">
@@ -1525,7 +1598,7 @@ function pintarProductos(){
         <span class="pill">${p.tipo==="producto"?"📦 Producto":"🛠️ Servicio"}</span>
         ${p.categoria?`<span class="pill cat">${emojiCategoria(p.categoria)} ${esc(p.categoria)}</span>`:""}
         ${p.marca?`<span class="pill marca">🏷️ ${esc(p.marca)}</span>`:""}
-        ${conStock?`<span class="pill ${p.stock<=3?"stock-bajo":""}">${p.stock<=3?"⚠️":"✅"} Quedan ${p.stock}</span>`:""}
+        ${conStock?`<span class="pill ${existencia<=(p.stockMinimo??3)?"stock-bajo":""}">${existencia<=0?"🔴 Agotado":existencia<=(p.stockMinimo??3)?"⚠️":"✅"} Quedan ${existencia}</span>`:""}
         <span class="pill iva">🧾 IVA ✓</span>
       </div>
       <div class="precio">${dinero(p.precio)}</div>
@@ -1554,7 +1627,7 @@ function cambiarCantidad(id,delta,origen){
   const p=productoDe(id);
   const antes=pos.items[id]||0;
   let cant=Math.max(0,antes+delta);
-  if(p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)cant=Math.min(cant,Math.max(0,p.stock));
+  if(p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)cant=Math.min(cant,Math.max(0,stockEn(p,sucursalActual()?sucursalActual().id:null)??0));
   if(cant===0)delete pos.items[id];else pos.items[id]=cant;
   pintarProductos();pintarCarrito();
   if(cant!==antes&&!movimientoReducido()){
@@ -1599,6 +1672,7 @@ function pintarCarrito(){
       </div>
       <div class="acciones">
         <button class="btn sec" onclick="guardarCotizacion()">📋 Cotizar</button>
+        <button class="btn sec" onclick="guardarApartado()">📌 Apartar</button>
         <button class="btn sec" onclick="pos=nuevoPos();carritoAbierto=false;pintarProductos();pintarCarrito()">🗑️ Vaciar</button>
         <button class="btn" onclick="carritoAbierto=false;pintarCarrito()">Cerrar detalle</button>
       </div>
@@ -1802,11 +1876,7 @@ function realizarVenta(){
     saldo:pago.tipo==="credito"?t.total:0,comision:r2(pago.comision),
     eticket:uid().toUpperCase(),facturada:false,facturaId:null
   };
-  items.forEach(it=>{
-    const p=productoDe(it.productoId);
-    if(p&&p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)
-      p.stock=Math.max(0,p.stock-it.cantidad);
-  });
+  moverStock(items,sucursal.id,-1,"Venta",venta.folio);
   if(cliente)cliente.puntos=Math.max(0,(cliente.puntos||0)-venta.puntosUsados)+venta.puntosGanados;
   datos.ventas.push(venta);
   guardar();
@@ -1826,6 +1896,7 @@ function abrirEticket(ventaId,recien){
     <div class="detalle">${esc(v.clienteNombre||"Público en general")} · ${esc(v.fecha)} · Código para facturar</div>
     ${qrDemo("ETICKET-DEMO-"+v.eticket+"-"+v.folio+"-"+v.total)}
     ${v.puntosGanados?`<div class="detalle">⭐ Ganó ${v.puntosGanados} puntos</div>`:""}
+    <div class="detalle">${esc(datos.negocio.mensajeTicket||"")}${datos.negocio.redes?" · "+esc(datos.negocio.redes):""}</div>
     </div>
     </div>
     <div class="no-imprimir pie-modal">
@@ -1833,7 +1904,8 @@ function abrirEticket(ventaId,recien){
         `<button class="btn-gigante" onclick="abrirFacturar('${v.id}')">🧾 FACTURAR</button>`:""}
       ${v.facturada&&v.facturaId?
         `<button class="btn-gigante" onclick="verFactura('${v.facturaId}')">🧾 VER FACTURA</button>`:""}
-      <button class="btn sec" onclick="window.print()">🖨️ Imprimir e-ticket</button>
+      <button class="btn sec" onclick="window.print()">🖨️ Imprimir ticket</button>
+      <button class="btn sec" onclick="compartirVenta('${v.id}')">💬 WhatsApp</button>
       <button class="btn-terminar" onclick="cerrarModal();ir('${recien?"inicio":"ventas"}')">✅ TERMINAR</button>
     </div>`);
 }
@@ -1842,6 +1914,10 @@ function abrirEticket(ventaId,recien){
 function pintarVentas(){
   const filtros=[["todas","Todas"],["pagada","✅ Pagadas"],["credito","💳 A crédito"],
                  ["facturada","📄 Facturadas"],["sinfacturar","✏️ Sin facturar"],["cancelada","🚫 Canceladas"]];
+  document.getElementById("filtrosVentaFecha").innerHTML=
+    [["todo","♾️ Todas las fechas"],["hoy","📅 Hoy"],["semana","🗓️ Semana"],["mes","📆 Este mes"]]
+    .map(([id,tx])=>`<button class="chip ${filtroFechaVenta===id?"sel":""}"
+      onclick="filtroFechaVenta='${id}';pintarVentas()">${tx}</button>`).join("");
   document.getElementById("filtrosVenta").innerHTML=filtros.map(([id,tx])=>
     `<button class="chip ${filtroVenta===id?"sel":""}" onclick="filtroVenta='${id}';pintarVentas()">${tx}</button>`).join("");
   document.getElementById("filtrosVentaSucursal").innerHTML=
@@ -1860,6 +1936,7 @@ function pintarVentas(){
       if(filtroVenta==="sinfacturar")return !v.facturada&&v.estado!=="cancelada";
       return v.estado===filtroVenta;
     })
+    .filter(v=>enPeriodo(v.fecha,filtroFechaVenta))
     .filter(v=>filtroVentaSucursal==="todas"||v.sucursalId===filtroVentaSucursal)
     .filter(v=>!q||(v.folio+" "+v.clienteNombre+" "+(v.vendedor||"")+" "+nombreSucursalVenta(v)+" "+(v.notas||"")).toLowerCase().includes(q))
     .sort((a,b)=>b.creada-a.creada);
@@ -1888,6 +1965,8 @@ function verVenta(id){
       ${v.estado==="credito"?`<button class="btn" onclick="abrirAbono('${v.id}')">Registrar abono</button>`:""}
       ${v.estado!=="cancelada"?`<button class="btn sec" onclick="abrirDevolucion('${v.id}')">↩️ Devolver</button>`:""}
       <button class="btn sec" onclick="abrirEticket('${v.id}')">E-ticket</button>
+      <button class="btn sec" onclick="compartirVenta('${v.id}')">💬 WhatsApp</button>
+      ${v.facturada&&v.tipo==="credito"?`<button class="btn sec" onclick="complementoPago('${v.id}')">💳 Complemento de pago</button>`:""}
       ${esAdminUI()?`<button class="btn sec" onclick="abrirEditarVenta('${v.id}')">✏️ Editar datos</button>`:""}
       ${esAdminUI()&&v.estado!=="cancelada"&&!v.facturada?`<button class="btn rojo" onclick="confirmarCancelarVenta('${v.id}')">Cancelar venta</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cerrar</button>
@@ -1932,10 +2011,7 @@ function cancelarVenta(id){
   }
   const cli=clienteDe(v.clienteId);
   if(cli)cli.puntos=Math.max(0,(cli.puntos||0)-(v.puntosGanados||0))+(v.puntosUsados||0);
-  v.items.forEach(it=>{
-    const p=productoDe(it.productoId);
-    if(p&&p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)p.stock+=it.cantidad;
-  });
+  moverStock(v.items,v.sucursalId,1,"Cancelación de venta",v.folio);
   v.estado="cancelada";v.saldo=0;v.motivoCancelacion=motivoCancelacion;
   guardar();cerrarModal();pintarTodo();
 }
@@ -2163,7 +2239,8 @@ function generarFactura(){
     estado:"timbrada",demo:true,
     tipoReceptor:f.tipoReceptor,publico:f.publico,receptor,
     sucursalId:v.sucursalId||null,sucursalNombre:nombreSucursalVenta(v),
-    sucursalEmoji:emojiSucursalVenta(v),lugarExpedicion:v.sucursalCp||datos.emisor.cp||"",
+    sucursalEmoji:emojiSucursalVenta(v),serie:serieSucursal(v.sucursalId),tipoDocumento:"factura",
+    lugarExpedicion:v.sucursalCp||datos.emisor.cp||"",
     emisor:{...datos.emisor},
     notas:f.notas.trim(),folioSustituido:f.folioSustituido.trim(),
     items:v.items.map(it=>({...it})),
@@ -2213,7 +2290,7 @@ function verFactura(id,recien){
     <div class="factura-doc ${recien?"recien":""}">
       <div class="sello-demo">${f.facturamaId?(f.modoTimbrado!=="produccion"?"MODO PRUEBA":"TIMBRADA") :"PRUEBA"}</div>
       <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap">
-        <div><h4>FACTURA</h4><div class="detalle">Folio: ${esc(f.folio)} · Venta ${esc(f.ventaFolio)}</div></div>
+        <div><h4>${f.tipoDocumento==="notaCredito"?"NOTA DE CRÉDITO":f.tipoDocumento==="complementoPago"?"COMPLEMENTO DE PAGO":f.tipoDocumento==="global"?"FACTURA GLOBAL":"FACTURA"}</h4><div class="detalle">Folio: ${esc((f.serie?f.serie+"-":"")+f.folio)} · Venta ${esc(f.ventaFolio)}</div></div>
         <div class="detalle">Fecha de emisión: ${esc(f.fecha)}<br>Folio fiscal: ${esc(f.uuid)}</div>
       </div>
       <div class="cols">
@@ -2249,6 +2326,9 @@ function verFactura(id,recien){
           <span>Moneda: MXN</span>
           ${f.notas?`<span>Notas: ${esc(f.notas)}</span>`:""}
           ${f.folioSustituido?`<span>Folio fiscal sustituido: ${esc(f.folioSustituido)}</span>`:""}
+          ${f.relacion?`<span>Relacionada con: ${esc(f.relacion.folio)} (${esc(f.relacion.uuid)})</span>`:""}
+          ${f.pago?`<span>Pago recibido: ${dinero(f.pago.monto)} · Parcialidad ${f.pago.parcialidad} · Saldo anterior ${dinero(f.pago.saldoAnterior)} · Saldo restante ${dinero(f.pago.saldoInsoluto)}</span>`:""}
+          ${f.global?`<span>Periodo: ${esc(f.global.meses)}/${esc(f.global.anio)}</span>`:""}
         </div>
         <div>
           <span>Subtotal: <b>${dinero(f.subtotal)}</b></span>
@@ -2273,6 +2353,8 @@ function verFactura(id,recien){
       ${f.facturamaId?"":`<button class="btn verde" onclick="descargarXml('${f.id}')">⬇️ Descargar XML de prueba</button>`}
       ${r.email?`<a class="btn sec" style="text-decoration:none;display:inline-block" href="mailto:${esc(r.email)}?subject=${encodeURIComponent("Tu factura "+f.folio)}&body=${encodeURIComponent("Hola, tu factura "+f.folio+" por "+dinero(f.total)+" (modo prueba).")}">✉️ Enviar por correo</a>`:""}
       <button class="btn sec" onclick="window.print()">🖨️ Imprimir</button>
+      <button class="btn sec" onclick="compartirFactura('${f.id}')">💬 WhatsApp</button>
+      ${esAdminUI()&&f.estado!=="cancelada"&&(f.tipoDocumento||"factura")==="factura"?`<button class="btn sec" onclick="notaCredito('${f.id}')">↩️ Nota de crédito</button>`:""}
       ${esAdminUI()&&f.estado!=="cancelada"&&!f.facturamaId?`<button class="btn sec" onclick="abrirEditarReceptor('${f.id}')">✏️ Corregir datos</button>
       <button class="btn rojo" onclick="confirmarCancelarFactura('${f.id}')">Cancelar factura</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cerrar</button>
@@ -2334,15 +2416,21 @@ function guardarEditarReceptor(id){
     email:String(formEstado.email||"").trim()};
   guardar();pintarTodo();verFactura(id);
 }
+let motivoSatCancelacion="02";
 function confirmarCancelarFactura(id){
   abrirModal(`<h3>¿Cancelar esta factura?</h3>
     <div class="desc">Queda en el historial como cancelada y la venta podrá facturarse de nuevo. No se borra.</div>
+    <label class="campo">Motivo ante el SAT</label>
+    <div class="chips">${[["01","01 · Con factura sustituta"],["02","02 · Errores sin relación"],
+      ["03","03 · No se llevó a cabo"],["04","04 · Factura global"]]
+      .map(([clave,tx])=>`<button class="chip ${motivoSatCancelacion===clave?"sel":""}"
+        onclick="motivoSatCancelacion='${clave}';confirmarCancelarFactura('${id}')">${tx}</button>`).join("")}</div>
     ${chipsMotivo(`confirmarCancelarFactura('${id}')`)}
     <div class="acciones"><button class="btn sec" onclick="verFactura('${id}')">No, volver</button>
     <button class="btn rojo" onclick="cancelarFactura('${id}')">Sí, cancelar</button></div>`);
 }
 function cancelarFactura(id){
-  const f=facturaDe(id);f.estado="cancelada";f.motivoCancelacion=motivoCancelacion;
+  const f=facturaDe(id);f.estado="cancelada";f.motivoCancelacion=motivoCancelacion;f.motivoSat=motivoSatCancelacion;
   const v=ventaDe(f.ventaId);
   if(v&&v.facturaId===id){v.facturada=false;v.facturaId=null;}
   guardar();cerrarModal();pintarTodo();
@@ -2350,7 +2438,7 @@ function cancelarFactura(id){
 
 /* ===== Catálogos: CRUD completo ===== */
 function pintarCatalogo(){
-  const tabs=[["sucursales","🏪 Sucursales"],["productos","📦 Productos y servicios"],["clientes","👥 Clientes"],["cuentas","🏦 Bancos y cuentas"]];
+  const tabs=[["sucursales","🏪 Sucursales"],["productos","📦 Productos y servicios"],["clientes","👥 Clientes"],["cuentas","🏦 Bancos y cuentas"],["inventario","🏬 Inventario"],["vendedores","🧑‍💼 Vendedores"]];
   document.getElementById("chipsCatalogo").innerHTML=tabs.map(([id,tx])=>
     `<button class="chip ${catalogo===id?"sel":""}" onclick="catalogo='${id}';pintarCatalogo()">${tx}</button>`).join("");
   const cont=document.getElementById("contenidoCatalogo");
@@ -2385,13 +2473,38 @@ function pintarCatalogo(){
     cont.innerHTML=`<div class="fila-titulo"><h2>Clientes</h2>
       <button class="btn derecha" onclick="abrirCliente()">＋ Cliente</button></div>
       <div class="lista">${datos.clientes.length?datos.clientes.map(c=>`
-        <button class="item" onclick="abrirCliente('${c.id}')">
+        <button class="item" onclick="estadoCuentaCliente('${c.id}')">
           <div class="avatar">👤</div>
           <div><div class="principal">${esc(c.nombre)}</div>
           <div class="detalle">${esc(c.rfc||"Sin RFC")}${c.correo?" · "+esc(c.correo):""}${c.puntos?" · ⭐ "+c.puntos+" puntos":""}</div></div>
           <div class="importe">›</div></button>`).join("")
         :`<div class="vacio"><div class="grande">👥</div><b>Sin clientes</b>
            Agrega clientes con sus datos fiscales para facturar rápido.</div>`}</div>`;
+  }else if(catalogo==="inventario"){
+    const suc=sucursalActual();
+    cont.innerHTML=`<div class="fila-titulo"><h2>🏬 Inventario · ${esc(suc?suc.nombre:"Matriz")}</h2>
+      <button class="btn derecha" onclick="abrirInventario()">⚙️ Ajustar / historial</button></div>
+      <div class="lista">${datos.productos.filter(p=>p.tipo==="producto").length?
+        datos.productos.filter(p=>p.tipo==="producto").map(p=>{
+          const ex=stockEn(p,suc?suc.id:null);
+          return `<button class="item" onclick="abrirAjusteInventario('${p.id}')">
+            <div class="avatar" style="background:${colorSuavePos(p.categoria||p.nombre)}">${emojiDe(p)}</div>
+            <div><div class="principal">${esc(p.nombre)}</div>
+            <div class="detalle">${ex===null?"Sin control de stock":ex<=0?"🔴 Agotado":ex<=(p.stockMinimo??3)?"⚠️ Stock bajo":"✅ Bien"}
+            ${datos.sucursales.length>1?" · "+datos.sucursales.map(s=>esc(s.nombre)+": "+(stockEn(p,s.id)??"—")).join(" · "):""}</div></div>
+            <div class="importe">${ex??"—"}</div></button>`;}).join("")
+        :`<div class="vacio"><div class="grande">📦</div><b>Sin productos</b>Agrega productos con stock.</div>`}</div>`;
+  }else if(catalogo==="vendedores"){
+    cont.innerHTML=`<div class="fila-titulo"><h2>🧑‍💼 Vendedores</h2>
+      <button class="btn derecha" onclick="abrirVendedor()">＋ Vendedor</button></div>
+      <div class="lista">${datos.vendedores.length?datos.vendedores.map(vd=>{
+        const ventas=datos.ventas.filter(v=>v.estado!=="cancelada"&&v.vendedor===vd.nombre);
+        return `<button class="item" onclick="abrirVendedor('${vd.id}')"><div class="avatar">🧑‍💼</div>
+        <div><div class="principal">${esc(vd.nombre)}</div>
+        <div class="detalle">${ventas.length} venta(s) · ${dinero(ventas.reduce((a,v)=>a+v.total,0))}
+        ${vd.comisionPct?" · comisión "+vd.comisionPct+"%":""}</div></div>
+        <div class="importe">›</div></button>`;}).join("")
+        :`<div class="vacio"><div class="grande">🧑‍💼</div><b>Sin vendedores</b>Agrega vendedores para reportes y comisiones.</div>`}</div>`;
   }else{
     cont.innerHTML=`<div class="fila-titulo"><h2>Bancos y cuentas receptoras</h2>
       <button class="btn derecha" onclick="abrirCuenta()">＋ Cuenta</button></div>
@@ -2422,6 +2535,7 @@ function abrirCliente(id,volverA){
       <div>${campoForm("Código postal fiscal","cp",'inputmode="numeric" maxlength="5"')}</div>
     </div>
     ${campoForm("Correo (para enviarle su factura)","correo",'inputmode="email"')}
+    ${campoForm("📱 WhatsApp (10 dígitos)","telefono",'inputmode="tel"')}
     ${campoForm("⭐ Puntos del cliente","puntos",'type="number" min="0" step="1" inputmode="numeric"')}
     <label class="campo">Régimen fiscal</label>
     <div class="chips" id="chipsRegimen">${REGIMENES.map(([clave,nombre])=>
@@ -2444,7 +2558,8 @@ function guardarCliente(id,volverA){
     return;
   }
   const d={nombre:formEstado.nombre.trim(),rfc:String(formEstado.rfc||"").trim().toUpperCase(),
-    correo:String(formEstado.correo||"").trim(),cp:String(formEstado.cp||"").trim(),
+    correo:String(formEstado.correo||"").trim(),telefono:String(formEstado.telefono||"").trim(),
+    cp:String(formEstado.cp||"").trim(),
     regimen:formEstado.regimen||"612",uso:formEstado.uso||"G03",
     puntos:Math.max(0,Math.floor(Number(formEstado.puntos)||0))};
   if(id)Object.assign(clienteDe(id),d);
@@ -2492,6 +2607,9 @@ function abrirProducto(id){
     <div class="dos">
       <div>${campoForm("Precio con IVA incluido *","precio",'type="number" min="0" step="0.01" inputmode="decimal"')}</div>
       <div>${campoForm("Stock (solo productos)","stock",'type="number" min="0" step="1" inputmode="numeric"')}</div>
+      <div>${campoForm("Costo (para utilidad)","costo",'type="number" min="0" step="0.01" inputmode="decimal"')}</div>
+      <div>${campoForm("Precio mayoreo (desde 10 pzas)","precioMayoreo",'type="number" min="0" step="0.01" inputmode="decimal"')}</div>
+      <div>${campoForm("⚠️ Avisar si quedan menos de","stockMinimo",'type="number" min="0" step="1" inputmode="numeric"')}</div>
       <div>${campoForm("Categoría","categoria")}</div>
       <div>${campoForm("🏷️ Marca","marca")}</div>
       <div>${campoForm("Código de barras","codigoBarras")}</div>
@@ -2526,6 +2644,9 @@ function guardarProducto(id){
     codigoBarras:String(formEstado.codigoBarras||"").trim(),
     codigoInterno:String(formEstado.codigoInterno||"").trim(),
     stock:formEstado.tipo==="producto"?stock:null,precio,
+    costo:r2(formEstado.costo),precioMayoreo:r2(formEstado.precioMayoreo),
+    stockMinimo:Math.max(0,Math.floor(Number(formEstado.stockMinimo)||0)),
+    stockSucursales:(id&&productoDe(id).stockSucursales)||{},
     iva:Number(formEstado.iva)||0,
     clave:String(formEstado.clave||"01010101").trim()||"01010101",
     unidad:String(formEstado.unidad||"E48 · Servicio").trim()||"E48 · Servicio"};
@@ -2618,6 +2739,7 @@ function pintarFormSucursal(id){
     <div class="dos">
       <div>${campoForm("Teléfono","telefono",'inputmode="tel"')}</div>
       <div>${campoForm("CP · lugar de expedición","cp",'inputmode="numeric" maxlength="5"')}</div>
+      <div>${campoForm("Serie de facturas (ej. A)","serie")}</div>
     </div>
     <label class="campo">Emoji de la sucursal</label>
     <div class="selector-visual">${EMOJIS_SUCURSAL.map(e=>
@@ -2643,7 +2765,8 @@ function guardarSucursal(id){
   }
   const d={nombre:formEstado.nombre.trim(),direccion:String(formEstado.direccion||"").trim(),
     telefono:String(formEstado.telefono||"").trim(),cp:String(formEstado.cp||"").trim(),
-    emoji:formEstado.emoji||"🏪",color:formEstado.color||"#1764A5",
+    emoji:formEstado.emoji||"🏪",serie:String(formEstado.serie||"").trim().toUpperCase(),
+    color:formEstado.color||"#1764A5",
     colorSuave:formEstado.colorSuave||"#e3eff8",activa:formEstado.activa!==false};
   let su;
   if(id){su=sucursalDe(id);Object.assign(su,d);}
@@ -2818,7 +2941,7 @@ function guardarDevolucion(){
   const monto=r2(items.reduce((a,i)=>a+i.importe,0));
   items.forEach(it=>{
     const p=productoDe(it.productoId);
-    if(p&&p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)p.stock+=it.cantidad;
+    moverStock([it],v.sucursalId,1,"Devolución",v.folio);
   });
   datos.devoluciones.push({id:uid(),folio:"D-"+String(datos.folioDevolucion++).padStart(4,"0"),
     ventaId:v.id,ventaFolio:v.folio,fecha:hoy(),creada:Date.now(),items,monto,
@@ -2866,7 +2989,7 @@ function cancelarDevolucion(id){
   const d=datos.devoluciones.find(x=>x.id===id);if(!d||d.estado==="cancelada")return;
   d.items.forEach(it=>{
     const p=productoDe(it.productoId);
-    if(p&&p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined)p.stock-=it.cantidad;
+    moverStock([it],v.sucursalId,-1,"Cancelación de devolución",v.folio);
   });
   const v=ventaDe(d.ventaId);
   if(v){
@@ -2887,10 +3010,22 @@ function abrirAjustes(){
       <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Entendido</button></div>`);
     return;
   }
-  formEstado={...datos.emisor};
+  formEstado={...datos.emisor,...datos.negocio};
   abrirModal(`<h3>⚙️ Ajustes</h3>
     <div class="desc">Datos de quien factura. En modo prueba se usa el RFC de prueba EKU9003173C9.</div>
     ${tarjetaFacturama()}
+    <h2>🏪 Tu negocio y tu ticket</h2>
+    <div class="dos">
+      <div>${campoForm("Nombre comercial","nombre")}</div>
+      <div>${campoForm("Logo (un emoji)","logo")}</div>
+      <div>${campoForm("Teléfono del negocio","telefono",'inputmode="tel"')}</div>
+      <div>${campoForm("Redes sociales","redes")}</div>
+    </div>
+    ${campoForm("Mensaje en el ticket","mensajeTicket")}
+    <label class="campo">Ancho de ticket térmico</label>
+    <div class="chips" id="chipsAncho">${[58,80].map(a=>
+      `<button class="chip ${Number(formEstado.anchoTicket)===a?"sel":""}" data-ancho="${a}"
+        onclick="formEstado.anchoTicket=${a};marcarChips('chipsAncho','data-ancho','${a}')">${a} mm</button>`).join("")}</div>
     ${campoForm("Razón social del emisor","razonSocial")}
     <div class="dos">
       <div>${campoForm("RFC del emisor","rfc",'style="text-transform:uppercase"')}</div>
@@ -2922,6 +3057,12 @@ function guardarAjustes(){
   datos.emisor={razonSocial:String(formEstado.razonSocial||"ESTEBAN").trim(),
     rfc:String(formEstado.rfc||"").trim().toUpperCase(),
     regimen:formEstado.regimen||"616",cp:String(formEstado.cp||"").trim()};
+  datos.negocio={nombre:String(formEstado.nombre||"").trim(),
+    logo:String(formEstado.logo||"🧾").trim()||"🧾",
+    telefono:String(formEstado.telefono||"").trim(),
+    redes:String(formEstado.redes||"").trim(),
+    mensajeTicket:String(formEstado.mensajeTicket||"").trim(),
+    anchoTicket:Number(formEstado.anchoTicket)===58?58:80};
   guardar();cerrarModal();pintarTodo();
 }
 async function escanearCodigo(){
@@ -3018,11 +3159,7 @@ async function cargarDesdeBackend(){
     const r=await api("datos");
     backend.version=r.version||0;
     if(r.datos&&Array.isArray(r.datos.ventas)){
-      datos=r.datos;
-      // Reaplica migración de campos por si el estado es de una versión anterior.
-      datos.sucursales=datos.sucursales||[];datos.cotizaciones=datos.cotizaciones||[];
-      datos.devoluciones=datos.devoluciones||[];datos.abonos=datos.abonos||[];
-      datos.emisor=datos.emisor||{razonSocial:"ESTEBAN",rfc:"",regimen:"616",cp:""};
+      datos=normalizarDatos(r.datos);
       localStorage.setItem(CLAVE,JSON.stringify(datos));
       aplicarRolUI();
       pintarTodo();
@@ -3199,7 +3336,7 @@ function confirmarCancelarFacturama(id){
 async function cancelarFacturama(id){
   const f=facturaDe(id);if(!f||!f.facturamaId)return;
   try{
-    await api("facturama_cancelar",{method:"POST",body:{facturamaId:f.facturamaId}});
+    await api("facturama_cancelar",{method:"POST",body:{facturamaId:f.facturamaId,motivo:f.motivoSat||"02",uuidSustituto:f.folioSustituido||""}});
     f.estadoTimbrado=f.modoTimbrado!=="produccion"?"cancelada-sandbox":"cancelada";
     f.estado="cancelada";
     const v=ventaDe(f.ventaId);
@@ -3298,12 +3435,9 @@ async function borrarTodo(){
   try{
     if(backend.activo&&backend.usuario){
       const r=await api("borrar_todo",{method:"POST",body:{confirmacion:"BORRAR"}});
-      datos=r.datos;backend.version=r.version;
+      datos=normalizarDatos(r.datos);backend.version=r.version;
     }else{
-      datos={clientes:[],productos:[],cuentas:[],ventas:[],facturas:[],abonos:[],
-        sucursales:[],cotizaciones:[],devoluciones:[],folioVenta:1,folioFactura:1,
-        folioCotizacion:1,folioDevolucion:1,sucursalActualId:null,
-        emisor:{razonSocial:"ESTEBAN",rfc:"",regimen:"616",cp:""}};
+      datos=normalizarDatos({ventas:[]});
     }
     pos=nuevoPos();pago=null;
     localStorage.setItem(CLAVE,JSON.stringify(datos));
@@ -3525,6 +3659,701 @@ function cerrarModal(){
 }
 /* Los modales NO se cierran tocando fuera ni con Escape:
    solo con el tache ✕ o sus botones explícitos. */
+
+/* ===== Sistema completo: caja, inventario, reportes, apartados y más =====
+   Todo en lenguaje claro, sin tecnicismos. Los documentos fiscales nuevos
+   (global, nota de crédito, complemento) nacen en modo prueba y se timbran
+   con el mismo botón cuando el timbrado esté conectado. */
+function normalizarDatos(d){
+  d=d&&typeof d==="object"?d:{};
+  ["clientes","productos","cuentas","ventas","facturas","abonos","sucursales",
+   "cotizaciones","devoluciones","cortes","movimientosCaja","kardex","apartados",
+   "vendedores","categorias","marcas"].forEach(k=>{if(!Array.isArray(d[k]))d[k]=[];});
+  d.folioVenta=d.folioVenta||1;d.folioFactura=d.folioFactura||1;
+  d.folioCotizacion=d.folioCotizacion||1;d.folioDevolucion=d.folioDevolucion||1;
+  d.folioApartado=d.folioApartado||1;d.folioCorte=d.folioCorte||1;
+  d.sucursalActualId=d.sucursalActualId||null;
+  d.emisor=d.emisor||{razonSocial:"ESTEBAN",rfc:"",regimen:"616",cp:""};
+  d.negocio=Object.assign({nombre:"",logo:"🧾",mensajeTicket:"¡Gracias por tu compra!",
+    telefono:"",redes:"",anchoTicket:80},d.negocio||{});
+  d.clientes.forEach(c=>{if(c.puntos===undefined)c.puntos=0;c.telefono=c.telefono||"";});
+  d.productos.forEach(p=>{
+    p.costo=Number(p.costo)||0;p.precioMayoreo=Number(p.precioMayoreo)||0;
+    p.stockMinimo=p.stockMinimo===undefined?3:Math.max(0,Math.floor(Number(p.stockMinimo)||0));
+    if(!p.stockSucursales||typeof p.stockSucursales!=="object")p.stockSucursales={};
+  });
+  d.sucursales.forEach(s=>{s.serie=s.serie||"";});
+  return d;
+}
+const stockEn=(p,sucId)=>{
+  if(!p||p.tipo!=="producto"||p.stock===null||p.stock===undefined)return null;
+  if(sucId&&p.stockSucursales&&p.stockSucursales[sucId]!==undefined)
+    return Math.max(0,Number(p.stockSucursales[sucId])||0);
+  return Math.max(0,Number(p.stock)||0);
+};
+function fijarStock(p,sucId,nuevo){
+  nuevo=Math.max(0,Math.floor(Number(nuevo)||0));
+  if(sucId){
+    p.stockSucursales=p.stockSucursales||{};
+    p.stockSucursales[sucId]=nuevo;
+    p.stock=Object.values(p.stockSucursales).reduce((a,n)=>a+(Number(n)||0),0);
+  }else p.stock=nuevo;
+  return nuevo;
+}
+function registrarKardex(productoId,sucursalId,tipo,cantidad,existencia,motivo,referencia){
+  const p=productoDe(productoId);
+  datos.kardex.push({id:uid(),fecha:hoy(),creada:Date.now(),productoId,
+    productoNombre:p?p.nombre:"",sucursalId:sucursalId||null,
+    sucursalNombre:(sucursalDe(sucursalId)||{}).nombre||"Matriz",
+    tipo,cantidad,existencia,motivo:motivo||"",referencia:referencia||""});
+  if(datos.kardex.length>3000)datos.kardex=datos.kardex.slice(-3000);
+}
+function moverStock(items,sucursalId,signo,tipo,referencia){
+  (items||[]).forEach(it=>{
+    const p=productoDe(it.productoId);
+    if(!p||p.tipo!=="producto"||p.stock===null||p.stock===undefined)return;
+    const antes=stockEn(p,sucursalId);
+    const nuevo=fijarStock(p,sucursalId,antes+signo*it.cantidad);
+    registrarKardex(p.id,sucursalId,tipo,signo*it.cantidad,nuevo,"",referencia);
+  });
+}
+const enPeriodo=(fecha,periodo)=>{
+  if(periodo==="hoy")return fecha===hoy();
+  if(periodo==="mes")return String(fecha||"").startsWith(hoy().slice(0,7));
+  if(periodo==="semana"){
+    const limite=new Date(Date.now()-6*86400000)
+      .toLocaleDateString("en-CA",{timeZone:"America/Mexico_City"});
+    return fecha>=limite&&fecha<=hoy();
+  }
+  return true;
+};
+const ventasValidas=periodo=>datos.ventas.filter(v=>v.estado!=="cancelada"&&enPeriodo(v.fecha,periodo||"todo"));
+function descargarArchivo(nombre,contenido,tipo){
+  const url=URL.createObjectURL(new Blob([contenido],{type:tipo||"text/plain;charset=utf-8"}));
+  const a=document.createElement("a");a.href=url;a.download=nombre;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function exportarCsv(nombre,encabezados,filas){
+  const celda=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+  const csv="\ufeff"+[encabezados,...filas].map(f=>f.map(celda).join(",")).join("\r\n");
+  descargarArchivo(nombre+"-"+hoy()+".csv",csv,"text/csv;charset=utf-8");
+}
+function exportarDatos(tipo){
+  if(tipo==="ventas")exportarCsv("ventas",
+    ["Folio","Fecha","Cliente","Sucursal","Vendedor","Tipo","Forma de pago","Subtotal","IVA","Descuentos","Total","Saldo","Estado","Facturada"],
+    datos.ventas.map(v=>[v.folio,v.fecha,v.clienteNombre||"Público en general",nombreSucursalVenta(v),
+      v.vendedor||"",v.tipo,v.formaPago,v.subtotal,v.iva,v.descuentos,v.total,v.saldo,v.estado,v.facturada?"Sí":"No"]));
+  else if(tipo==="facturas")exportarCsv("facturas",
+    ["Folio","Serie","Tipo","Fecha","Receptor","RFC","Venta","Sucursal","Subtotal","IVA","Total","Estado","Folio fiscal"],
+    datos.facturas.map(f=>[f.folio,f.serie||"",f.tipoDocumento||"factura",f.fecha,f.receptor.razonSocial,
+      f.receptor.rfc,f.ventaFolio||"",f.sucursalNombre||"",f.subtotal,f.iva,f.total,f.estado,f.uuid]));
+  else if(tipo==="clientes")exportarCsv("clientes",
+    ["Nombre","RFC","Correo","Teléfono","CP","Régimen","Uso CFDI","Puntos","Saldo por cobrar"],
+    datos.clientes.map(c=>[c.nombre,c.rfc,c.correo,c.telefono||"",c.cp,c.regimen,c.uso,c.puntos||0,
+      r2(datos.ventas.filter(v=>v.clienteId===c.id&&v.estado==="credito").reduce((a,v)=>a+v.saldo,0))]));
+  else if(tipo==="productos")exportarCsv("productos",
+    ["Nombre","Tipo","Categoría","Marca","Código barras","Código interno","Clave SAT","Unidad SAT","Costo","Precio","Precio mayoreo","IVA %","Stock total","Stock mínimo"],
+    datos.productos.map(p=>[p.nombre,p.tipo,p.categoria,p.marca||"",p.codigoBarras,p.codigoInterno,
+      p.clave,p.unidad,p.costo||0,p.precio,p.precioMayoreo||0,p.iva,p.stock??"",p.stockMinimo??3]));
+  else if(tipo==="inventario"){
+    const filas=[];
+    datos.productos.filter(p=>p.tipo==="producto").forEach(p=>{
+      if(datos.sucursales.length)datos.sucursales.forEach(s=>
+        filas.push([p.nombre,s.nombre,stockEn(p,s.id)??"",p.stockMinimo??3,p.costo||0,
+          r2((stockEn(p,s.id)||0)*(p.costo||0))]));
+      else filas.push([p.nombre,"Matriz",p.stock??"",p.stockMinimo??3,p.costo||0,r2((p.stock||0)*(p.costo||0))]);
+    });
+    exportarCsv("inventario",["Producto","Sucursal","Existencia","Stock mínimo","Costo","Valor en costo"],filas);
+  }
+}
+
+/* ---------- Caja: apertura, movimientos y corte ---------- */
+let cajaEstado={fondo:"",contado:"",tipoMov:"gasto",montoMov:"",conceptoMov:""};
+function resumenCaja(fecha,sucursalId){
+  const ventas=datos.ventas.filter(v=>v.estado!=="cancelada"&&v.fecha===fecha&&
+    (!sucursalId||v.sucursalId===sucursalId));
+  const efectivo=r2(ventas.filter(v=>v.tipo==="contado"&&v.formaPago==="Efectivo")
+    .reduce((a,v)=>a+v.total,0));
+  const abonosEfectivo=r2(datos.abonos.filter(a=>a.fecha===fecha&&a.formaPago==="Efectivo"&&
+    (!sucursalId||(ventaDe(a.ventaId)||{}).sucursalId===sucursalId))
+    .reduce((a,x)=>a+x.monto,0));
+  const movs=datos.movimientosCaja.filter(m=>m.fecha===fecha&&(!sucursalId||m.sucursalId===sucursalId));
+  const ingresos=r2(movs.filter(m=>m.tipo==="ingreso").reduce((a,m)=>a+m.monto,0));
+  const gastos=r2(movs.filter(m=>m.tipo==="gasto").reduce((a,m)=>a+m.monto,0));
+  const retiros=r2(movs.filter(m=>m.tipo==="retiro").reduce((a,m)=>a+m.monto,0));
+  const apertura=movs.filter(m=>m.tipo==="apertura").slice(-1)[0];
+  const fondo=apertura?apertura.monto:0;
+  const porForma={};
+  ventas.filter(v=>v.tipo==="contado").forEach(v=>{
+    porForma[v.formaPago]=r2((porForma[v.formaPago]||0)+v.total);});
+  return {ventas,efectivo,abonosEfectivo,ingresos,gastos,retiros,fondo,movs,porForma,
+    totalVentas:r2(ventas.reduce((a,v)=>a+v.total,0)),
+    esperado:r2(fondo+efectivo+abonosEfectivo+ingresos-gastos-retiros)};
+}
+function pintarCaja(){
+  const el=document.getElementById("contenidoCaja");if(!el)return;
+  const suc=sucursalActual();const r=resumenCaja(hoy(),suc?suc.id:null);
+  const cortes=[...datos.cortes].sort((a,b)=>b.creada-a.creada).slice(0,10);
+  el.innerHTML=`
+    <div class="hero-vender" style="text-align:left">
+      <div class="etiqueta">💵 Efectivo esperado hoy · ${esc(suc?suc.nombre:"Matriz")}</div>
+      <div class="monto">${dinero(r.esperado)}</div>
+      <div class="nota">Fondo ${dinero(r.fondo)} + ventas en efectivo ${dinero(r.efectivo)}
+        + abonos ${dinero(r.abonosEfectivo)} + ingresos ${dinero(r.ingresos)}
+        − gastos ${dinero(r.gastos)} − retiros ${dinero(r.retiros)}</div>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="icono">🧾</div><div class="num">${dinero(r.totalVentas)}</div><div class="lab">Vendido hoy (${r.ventas.length})</div></div>
+      ${Object.entries(r.porForma).map(([f,m])=>`<div class="card"><div class="icono">${ICONOS_PAGO[f]||"💰"}</div><div class="num">${dinero(m)}</div><div class="lab">${esc(f)}</div></div>`).join("")}
+    </div>
+    <div class="acciones">
+      <button class="btn verde" onclick="abrirMovimientoCaja('apertura')">🌅 Abrir caja (fondo)</button>
+      <button class="btn sec" onclick="abrirMovimientoCaja('gasto')">🧾 Gasto</button>
+      <button class="btn sec" onclick="abrirMovimientoCaja('retiro')">🏦 Retiro</button>
+      <button class="btn sec" onclick="abrirMovimientoCaja('ingreso')">➕ Ingreso extra</button>
+      <button class="btn" onclick="abrirCorte()">🌙 Hacer corte</button>
+    </div>
+    <h2>📒 Movimientos de hoy</h2>
+    <div class="lista">${r.movs.length?r.movs.slice().reverse().map(m=>`
+      <div class="item"><div class="avatar">${{apertura:"🌅",gasto:"🧾",retiro:"🏦",ingreso:"➕"}[m.tipo]||"💵"}</div>
+      <div><div class="principal">${esc(m.concepto||m.tipo)}</div>
+      <div class="detalle">${esc(m.tipo)} · ${esc(m.usuario||"")}</div></div>
+      <div class="importe">${m.tipo==="gasto"||m.tipo==="retiro"?"−":""}${dinero(m.monto)}</div>
+      ${esAdminUI()?`<button class="btn rojo" onclick="confirmarBorrarMovimiento('${m.id}')">🗑️</button>`:""}</div>`).join("")
+      :`<div class="vacio"><div class="grande">💵</div><b>Sin movimientos hoy</b>Abre caja con el fondo para empezar el turno.</div>`}</div>
+    <h2>🌙 Cortes recientes</h2>
+    <div class="lista">${cortes.length?cortes.map(c=>`
+      <button class="item" onclick="verCorte('${c.id}')"><div class="avatar">🌙</div>
+      <div><div class="principal">${esc(c.folio)} · ${esc(c.fecha)} · ${esc(c.sucursalNombre||"Matriz")}</div>
+      <div class="detalle">Esperado ${dinero(c.esperado)} · Contado ${dinero(c.contado)} ·
+      ${c.diferencia===0?"✅ Cuadró":(c.diferencia>0?"Sobraron ":"Faltaron ")+dinero(Math.abs(c.diferencia))}</div></div>
+      <div class="importe">${dinero(c.contado)}</div></button>`).join("")
+      :`<div class="vacio"><div class="grande">🌙</div><b>Aún no hay cortes</b>Al final del turno toca «Hacer corte».</div>`}</div>`;
+}
+function abrirMovimientoCaja(tipo){
+  cajaEstado.tipoMov=tipo;cajaEstado.montoMov="";cajaEstado.conceptoMov="";
+  const titulos={apertura:"🌅 Abrir caja",gasto:"🧾 Gasto de caja",retiro:"🏦 Retiro de caja",ingreso:"➕ Ingreso extra"};
+  abrirModal(`<h3>${titulos[tipo]}</h3>
+    <div class="desc">${tipo==="apertura"?"¿Con cuánto efectivo empieza el turno?":"Queda registrado en el corte de hoy."}</div>
+    <label class="campo">Monto</label>
+    <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"
+      oninput="cajaEstado.montoMov=this.value">
+    <label class="campo">Concepto</label>
+    <input class="campo" placeholder="${tipo==="apertura"?"Fondo inicial":"Ej. compra de bolsas"}"
+      oninput="cajaEstado.conceptoMov=this.value">
+    <div id="errorCaja"></div>
+    <div class="acciones"><button class="btn sec" onclick="cerrarModal()">Cancelar</button>
+    <button class="btn verde" onclick="guardarMovimientoCaja()">Guardar</button></div>`);
+}
+function guardarMovimientoCaja(){
+  const monto=r2(cajaEstado.montoMov);
+  if(!(monto>0)){document.getElementById("errorCaja").innerHTML=
+    `<div class="aviso">Pon un monto mayor a cero.</div>`;return;}
+  const suc=sucursalActual();
+  datos.movimientosCaja.push({id:uid(),fecha:hoy(),creada:Date.now(),tipo:cajaEstado.tipoMov,
+    monto,concepto:String(cajaEstado.conceptoMov||"").trim()||cajaEstado.tipoMov,
+    sucursalId:suc?suc.id:null,sucursalNombre:suc?suc.nombre:"Matriz",
+    usuario:backend.usuario?backend.usuario.nombre:""});
+  guardar();cerrarModal();pintarTodo();
+}
+function confirmarBorrarMovimiento(id){
+  abrirModal(`<h3>🗑️ ¿Eliminar este movimiento?</h3>
+    <div class="desc">El corte de hoy se recalcula sin él.</div>
+    <div class="acciones"><button class="btn sec" onclick="cerrarModal()">No, volver</button>
+    <button class="btn rojo" onclick="datos.movimientosCaja=datos.movimientosCaja.filter(m=>m.id!=='${id}');guardar();cerrarModal();pintarTodo()">Sí, eliminar</button></div>`);
+}
+function abrirCorte(){
+  const suc=sucursalActual();const r=resumenCaja(hoy(),suc?suc.id:null);
+  cajaEstado.contado="";
+  abrirModal(`<h3>🌙 Corte de caja · ${esc(suc?suc.nombre:"Matriz")}</h3>
+    <div class="totales">
+      <div class="r"><span>Fondo inicial</span><span>${dinero(r.fondo)}</span></div>
+      <div class="r"><span>Ventas en efectivo</span><span>${dinero(r.efectivo)}</span></div>
+      <div class="r"><span>Abonos en efectivo</span><span>${dinero(r.abonosEfectivo)}</span></div>
+      <div class="r"><span>Ingresos extra</span><span>${dinero(r.ingresos)}</span></div>
+      <div class="r"><span>Gastos</span><span>−${dinero(r.gastos)}</span></div>
+      <div class="r"><span>Retiros</span><span>−${dinero(r.retiros)}</span></div>
+      <div class="r total"><span>Debe haber</span><span>${dinero(r.esperado)}</span></div>
+    </div>
+    <label class="campo">¿Cuánto contaste en efectivo?</label>
+    <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"
+      oninput="cajaEstado.contado=this.value;
+        document.getElementById('difCorte').textContent=
+          (Number(this.value||0)-${r.esperado})===0?'✅ Cuadra perfecto':
+          ((Number(this.value||0)-${r.esperado})>0?'Sobran ':'Faltan ')+
+          dinero(Math.abs(Number(this.value||0)-${r.esperado}))">
+    <div class="ok" id="difCorte">Cuenta el efectivo y escríbelo aquí.</div>
+    <div class="acciones"><button class="btn sec" onclick="cerrarModal()">Cancelar</button>
+    <button class="btn verde" onclick="guardarCorte()">🌙 Guardar corte</button></div>`);
+}
+function guardarCorte(){
+  const suc=sucursalActual();const r=resumenCaja(hoy(),suc?suc.id:null);
+  const contado=r2(cajaEstado.contado);
+  const corte={id:uid(),folio:"CORTE-"+String(datos.folioCorte++).padStart(4,"0"),
+    fecha:hoy(),creada:Date.now(),sucursalId:suc?suc.id:null,
+    sucursalNombre:suc?suc.nombre:"Matriz",fondo:r.fondo,efectivo:r.efectivo,
+    abonosEfectivo:r.abonosEfectivo,ingresos:r.ingresos,gastos:r.gastos,retiros:r.retiros,
+    totalVentas:r.totalVentas,numVentas:r.ventas.length,porForma:r.porForma,
+    esperado:r.esperado,contado,diferencia:r2(contado-r.esperado),
+    usuario:backend.usuario?backend.usuario.nombre:""};
+  datos.cortes.push(corte);guardar();pintarTodo();verCorte(corte.id);
+  setTimeout(()=>confeti(.7),140);
+}
+function verCorte(id){
+  const c=datos.cortes.find(x=>x.id===id);if(!c)return;
+  abrirModal(`<h3>🌙 ${esc(c.folio)} · ${esc(c.fecha)}</h3>
+    <div class="desc">${esc(c.sucursalNombre||"Matriz")}${c.usuario?" · "+esc(c.usuario):""}</div>
+    <div class="totales">
+      <div class="r"><span>Vendido (${c.numVentas} ventas)</span><span>${dinero(c.totalVentas)}</span></div>
+      ${Object.entries(c.porForma||{}).map(([f,m])=>`<div class="r"><span>${esc(f)}</span><span>${dinero(m)}</span></div>`).join("")}
+      <div class="r"><span>Fondo + efectivo + abonos + ingresos − gastos − retiros</span><span>${dinero(c.esperado)}</span></div>
+      <div class="r"><span>Contado</span><span>${dinero(c.contado)}</span></div>
+      <div class="r total"><span>Diferencia</span><span>${c.diferencia===0?"✅ Cuadró":(c.diferencia>0?"Sobran ":"Faltan ")+dinero(Math.abs(c.diferencia))}</span></div>
+    </div>
+    <div class="acciones no-imprimir">
+      <button class="btn sec" onclick="window.print()">🖨️ Imprimir corte</button>
+      ${esAdminUI()?`<button class="btn rojo" onclick="confirmarBorrarCorte('${c.id}')">🗑️ Eliminar</button>`:""}
+      <button class="btn sec" onclick="cerrarModal()">Cerrar</button></div>`);
+}
+function confirmarBorrarCorte(id){
+  abrirModal(`<h3>🗑️ ¿Eliminar este corte?</h3><div class="desc">Se quita del historial de cortes.</div>
+    <div class="acciones"><button class="btn sec" onclick="verCorte('${id}')">No, volver</button>
+    <button class="btn rojo" onclick="datos.cortes=datos.cortes.filter(c=>c.id!=='${id}');guardar();cerrarModal();pintarTodo()">Sí, eliminar</button></div>`);
+}
+
+/* ---------- Reportes y exportación ---------- */
+let periodoReporte="mes";
+function agrupar(ventas,clave){
+  const m={};
+  ventas.forEach(v=>{const k=clave(v)||"Sin dato";m[k]=m[k]||{total:0,n:0};m[k].total=r2(m[k].total+v.total);m[k].n++;});
+  return Object.entries(m).sort((a,b)=>b[1].total-a[1].total);
+}
+function pintarReportes(){
+  const el=document.getElementById("contenidoReportes");if(!el)return;
+  const ventas=ventasValidas(periodoReporte);
+  const total=r2(ventas.reduce((a,v)=>a+v.total,0));
+  const facturado=r2(datos.facturas.filter(f=>f.estado!=="cancelada"&&
+    (f.tipoDocumento||"factura")==="factura"&&enPeriodo(f.fecha,periodoReporte))
+    .reduce((a,f)=>a+f.total,0));
+  let utilidad=0,conCosto=0;
+  const porProducto={};
+  ventas.forEach(v=>v.items.forEach(it=>{
+    const costo=Number(it.costo)||0;
+    if(costo>0){utilidad+= (it.precio-costo)*it.cantidad;conCosto++;}
+    porProducto[it.nombre]=porProducto[it.nombre]||{n:0,total:0};
+    porProducto[it.nombre].n+=it.cantidad;
+    porProducto[it.nombre].total=r2(porProducto[it.nombre].total+it.importe);
+  }));
+  const top=Object.entries(porProducto).sort((a,b)=>b[1].total-a[1].total).slice(0,8);
+  const maxTop=top.length?top[0][1].total:1;
+  const bloque=(titulo,filas)=>`<h2>${titulo}</h2><div class="lista">${
+    filas.length?filas.map(([k,x])=>`<div class="item"><div><div class="principal">${esc(k)}</div>
+      <div class="detalle">${x.n} venta(s)</div></div><div class="importe">${dinero(x.total)}</div></div>`).join("")
+    :`<div class="vacio"><b>Sin datos en este periodo</b></div>`}</div>`;
+  const porCategoria={};
+  ventas.forEach(v=>v.items.forEach(it=>{
+    const k=it.categoria||"Sin categoría";
+    porCategoria[k]=porCategoria[k]||{total:0,n:0};
+    porCategoria[k].total=r2(porCategoria[k].total+it.importe);porCategoria[k].n++;}));
+  el.innerHTML=`
+    <div class="chips">${[["hoy","📅 Hoy"],["semana","🗓️ Semana"],["mes","📆 Este mes"],["todo","♾️ Todo"]]
+      .map(([id,tx])=>`<button class="chip ${periodoReporte===id?"sel":""}" onclick="periodoReporte='${id}';pintarReportes()">${tx}</button>`).join("")}</div>
+    <div class="grid">
+      <div class="card"><div class="icono">💰</div><div class="num">${dinero(total)}</div><div class="lab">Vendido (${ventas.length})</div></div>
+      <div class="card"><div class="icono">🧾</div><div class="num">${dinero(facturado)}</div><div class="lab">Facturado</div></div>
+      <div class="card"><div class="icono">📄</div><div class="num">${dinero(r2(total-facturado))}</div><div class="lab">Sin facturar</div></div>
+      <div class="card"><div class="icono">📈</div><div class="num">${conCosto?dinero(r2(utilidad)):"—"}</div><div class="lab">Utilidad estimada${conCosto?"":" (pon costo a tus productos)"}</div></div>
+    </div>
+    <h2>🏆 Lo más vendido</h2>
+    <div class="lista">${top.length?top.map(([nombre,x])=>`
+      <div class="item"><div class="avatar">${emojiDeNombre(nombre,"","producto")}</div>
+      <div style="flex:1"><div class="principal">${esc(nombre)}</div>
+      <div class="detalle">${x.n} pieza(s)</div>
+      <div style="height:10px;border-radius:99px;background:#e3eff8;margin-top:6px">
+        <div style="height:100%;border-radius:99px;background:#1764A5;width:${Math.max(4,Math.round(x.total/maxTop*100))}%"></div></div></div>
+      <div class="importe">${dinero(x.total)}</div></div>`).join("")
+      :`<div class="vacio"><div class="grande">🏆</div><b>Sin ventas en este periodo</b></div>`}</div>
+    ${bloque("🏪 Por sucursal",agrupar(ventas,v=>nombreSucursalVenta(v)))}
+    ${bloque("👤 Por vendedor",agrupar(ventas,v=>v.vendedor||"Sin vendedor"))}
+    ${bloque("🏷️ Por categoría",Object.entries(porCategoria).sort((a,b)=>b[1].total-a[1].total))}
+    ${bloque("💵 Por forma de pago",agrupar(ventas.filter(v=>v.tipo==="contado"),v=>v.formaPago))}
+    <h2>⬇️ Exportar (se abre en Excel)</h2>
+    <div class="acciones">
+      ${[["ventas","🧾 Ventas"],["facturas","📄 Facturas"],["clientes","👥 Clientes"],
+         ["productos","📦 Productos"],["inventario","🏪 Inventario"]]
+        .map(([t,tx])=>`<button class="btn sec" onclick="exportarDatos('${t}')">${tx}</button>`).join("")}
+    </div>`;
+}
+
+/* ---------- Inventario: ajuste, kardex, alertas ---------- */
+let ajusteEstado={productoId:null,sucursalId:null,nuevo:"",motivo:"Conteo físico"};
+function abrirInventario(){
+  const suc=sucursalActual();
+  const productos=datos.productos.filter(p=>p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined);
+  const bajos=productos.filter(p=>(stockEn(p,suc?suc.id:null)??0)<=(p.stockMinimo??3));
+  abrirModal(`<h3>🏪 Inventario · ${esc(suc?suc.nombre:"Matriz")}</h3>
+    <div class="desc">${bajos.length?`⚠️ <b>${bajos.length} producto(s) en stock bajo o agotado.</b>`:"✅ Todo con existencia sana."}
+    Toca un producto para ajustar o ver su historial.</div>
+    <div class="lista" style="max-height:56dvh">${productos.length?productos.map(p=>{
+      const ex=stockEn(p,suc?suc.id:null);
+      return `<button class="item" onclick="abrirAjusteInventario('${p.id}')">
+        <div class="avatar" style="background:${colorSuavePos(p.categoria||p.nombre)}">${emojiDe(p)}</div>
+        <div><div class="principal">${esc(p.nombre)}</div>
+        <div class="detalle">${ex<=0?"🔴 Agotado":ex<=(p.stockMinimo??3)?"⚠️ Stock bajo":"✅ Bien"} · mínimo ${p.stockMinimo??3}
+        ${p.costo?" · costo "+dinero(p.costo):""}</div></div>
+        <div class="importe">${ex}</div></button>`;}).join("")
+      :`<div class="vacio"><div class="grande">📦</div><b>Sin productos con stock</b>Agrega productos en Catálogo.</div>`}</div>
+    <div class="acciones">
+      <button class="btn sec" onclick="exportarDatos('inventario')">⬇️ Exportar inventario</button>
+      <button class="btn sec" onclick="cerrarModal()">Cerrar</button></div>`);
+}
+function abrirAjusteInventario(productoId){
+  const p=productoDe(productoId);const suc=sucursalActual();
+  ajusteEstado={productoId,sucursalId:suc?suc.id:null,
+    nuevo:String(stockEn(p,suc?suc.id:null)??0),motivo:"Conteo físico"};
+  const kardex=datos.kardex.filter(k=>k.productoId===productoId)
+    .sort((a,b)=>b.creada-a.creada).slice(0,12);
+  abrirModal(`<h3>${emojiDe(p)} ${esc(p.nombre)}</h3>
+    <div class="desc">Existencia en ${esc(suc?suc.nombre:"Matriz")}: <b>${stockEn(p,suc?suc.id:null)}</b>
+    ${datos.sucursales.length>1?" · "+datos.sucursales.map(s=>esc(s.nombre)+": "+(stockEn(p,s.id)??0)).join(" · "):""}</div>
+    ${esAdminUI()?`<label class="campo">Existencia correcta (conteo real)</label>
+    <input class="campo" type="number" min="0" step="1" inputmode="numeric" value="${esc(ajusteEstado.nuevo)}"
+      oninput="ajusteEstado.nuevo=this.value">
+    <label class="campo">Motivo del ajuste</label>
+    <div class="chips" id="chipsMotivoAjuste">${["Conteo físico","Entrada de mercancía","Merma / daño","Devolución a proveedor","Otro"]
+      .map(m=>`<button class="chip ${ajusteEstado.motivo===m?"sel":""}" data-m="${m}"
+        onclick="ajusteEstado.motivo=this.dataset.m;marcarChips('chipsMotivoAjuste','data-m',this.dataset.m)">${m}</button>`).join("")}</div>
+    <div id="errorAjuste"></div>`:`<div class="aviso">Tu rol puede ver el inventario; los ajustes los hace un administrador.</div>`}
+    <h2>📒 Historial de movimientos</h2>
+    <div class="lista" style="max-height:34dvh">${kardex.length?kardex.map(k=>`
+      <div class="item"><div class="avatar">${k.cantidad>=0?"➕":"➖"}</div>
+      <div><div class="principal">${esc(k.tipo)} ${k.cantidad>0?"+":""}${k.cantidad}</div>
+      <div class="detalle">${esc(k.fecha)} · ${esc(k.sucursalNombre)} · quedó en ${k.existencia}
+      ${k.motivo?" · "+esc(k.motivo):""}${k.referencia?" · "+esc(k.referencia):""}</div></div></div>`).join("")
+      :`<div class="vacio"><b>Sin movimientos todavía</b>Las ventas y ajustes aparecerán aquí.</div>`}</div>
+    <div class="acciones">
+      <button class="btn sec" onclick="abrirInventario()">← Volver</button>
+      ${esAdminUI()?`<button class="btn verde" onclick="guardarAjusteInventario()">💾 Ajustar existencia</button>`:""}
+    </div>`);
+}
+function guardarAjusteInventario(){
+  const p=productoDe(ajusteEstado.productoId);if(!p)return;
+  const nuevo=Math.max(0,Math.floor(Number(ajusteEstado.nuevo)||0));
+  const antes=stockEn(p,ajusteEstado.sucursalId)??0;
+  fijarStock(p,ajusteEstado.sucursalId,nuevo);
+  registrarKardex(p.id,ajusteEstado.sucursalId,"Ajuste",nuevo-antes,nuevo,ajusteEstado.motivo,"");
+  guardar();pintarTodo();abrirAjusteInventario(p.id);
+}
+
+/* ---------- Apartados ---------- */
+let apartadoForm={anticipo:""};
+function guardarApartado(){
+  const items=itemsCarrito();if(!items.length)return;
+  const cliente=clienteDe(pos.clienteId);
+  if(!cliente){
+    abrirModal(`<div class="centrado"><div style="font-size:52px">📌</div>
+      <h3>Elige un cliente</h3><div class="desc">El apartado queda a nombre de un cliente,
+      con su anticipo y su saldo.</div></div>
+      <div class="acciones"><button class="btn verde" onclick="elegirClienteVenta()">👤 Elegir cliente</button>
+      <button class="btn sec" onclick="cerrarModal()">Cancelar</button></div>`);
+    return;
+  }
+  const t=desglose(items);apartadoForm={anticipo:""};
+  abrirModal(`<h3>📌 Apartado para ${esc(cliente.nombre)}</h3>
+    <div class="desc">Total ${dinero(t.total)}. La mercancía se reserva y sale del stock.</div>
+    ${items.map(it=>`<div class="linea"><div class="info"><b>${esc(it.nombre)}</b>
+      <span>${dinero(it.precio)} × ${it.cantidad}</span></div>
+      <div class="suma">${dinero(it.importe)}</div></div>`).join("")}
+    <label class="campo">Anticipo que deja hoy</label>
+    <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"
+      oninput="apartadoForm.anticipo=this.value">
+    <div id="errorApartado"></div>
+    <div class="acciones"><button class="btn sec" onclick="cerrarModal()">Cancelar</button>
+    <button class="btn verde" onclick="confirmarApartado()">📌 Apartar</button></div>`);
+}
+function confirmarApartado(){
+  const items=itemsCarrito();const cliente=clienteDe(pos.clienteId);
+  const t=desglose(items);const anticipo=r2(apartadoForm.anticipo);
+  if(anticipo<0||anticipo>t.total){
+    document.getElementById("errorApartado").innerHTML=
+      `<div class="aviso">El anticipo no puede pasar del total ${dinero(t.total)}.</div>`;return;
+  }
+  const suc=sucursalActual();
+  const apartado={id:uid(),folio:"AP-"+String(datos.folioApartado++).padStart(4,"0"),
+    fecha:hoy(),creada:Date.now(),estado:"apartado",clienteId:cliente.id,
+    clienteNombre:cliente.nombre,sucursalId:suc?suc.id:null,
+    sucursalNombre:suc?suc.nombre:"Matriz",items,subtotal:t.subtotal,iva:t.iva,total:t.total,
+    anticipo,abonos:anticipo>0?[{id:uid(),monto:anticipo,fecha:hoy(),formaPago:"Efectivo"}]:[],
+    saldo:r2(t.total-anticipo)};
+  moverStock(items,apartado.sucursalId,-1,"Apartado",apartado.folio);
+  datos.apartados.push(apartado);
+  pos=nuevoPos();carritoAbierto=false;guardar();pintarTodo();ir("apartados");
+  verApartado(apartado.id);setTimeout(()=>confeti(.7),140);
+}
+function pintarApartados(){
+  const el=document.getElementById("listaApartados");if(!el)return;
+  const lista=[...datos.apartados].sort((a,b)=>b.creada-a.creada);
+  el.innerHTML=lista.length?lista.map(a=>`
+    <button class="item" onclick="verApartado('${a.id}')"><div class="avatar">📌</div>
+    <div><div class="principal">${esc(a.folio)} · ${esc(a.clienteNombre)}</div>
+    <div class="detalle">${esc(a.fecha)} · ${esc(a.sucursalNombre||"Matriz")} · Total ${dinero(a.total)}</div>
+    <span class="estado ${a.estado==="entregado"?"pagada":a.estado==="cancelada"?"cancelada":"credito"}">
+      ${a.estado==="entregado"?"✅ ENTREGADO":a.estado==="cancelada"?"CANCELADO":"SALDO "+dinero(a.saldo)}</span></div>
+    <div class="importe">${dinero(a.saldo)}</div></button>`).join("")
+    :`<div class="vacio"><div class="grande">📌</div><b>Sin apartados</b>
+      En Vender, arma el carrito y toca «Apartar» en el detalle.</div>`;
+}
+function verApartado(id){
+  const a=datos.apartados.find(x=>x.id===id);if(!a)return;
+  abrirModal(`<h3>📌 ${esc(a.folio)} · ${esc(a.clienteNombre)}</h3>
+    <div class="desc">${esc(a.fecha)} · ${esc(a.sucursalNombre||"Matriz")} ·
+    ${a.estado==="entregado"?"✅ Entregado":a.estado==="cancelada"?"Cancelado":"Apartado"}</div>
+    ${a.items.map(it=>`<div class="linea"><div class="info"><b>${esc(it.nombre)}</b>
+      <span>${dinero(it.precio)} × ${it.cantidad}</span></div>
+      <div class="suma">${dinero(it.importe)}</div></div>`).join("")}
+    <div class="totales">
+      <div class="r"><span>Total</span><span>${dinero(a.total)}</span></div>
+      <div class="r"><span>Abonado</span><span>${dinero(r2(a.total-a.saldo))}</span></div>
+      <div class="r total"><span>Saldo</span><span>${dinero(a.saldo)}</span></div>
+    </div>
+    ${(a.abonos||[]).map(ab=>`<div class="detalle">💵 Abono ${dinero(ab.monto)} · ${esc(ab.fecha)}</div>`).join("")}
+    ${a.estado==="apartado"?`<label class="campo">Abono nuevo</label>
+    <input class="campo" id="abonoApartado" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00">
+    <div id="errorApartadoVer"></div>`:""}
+    <div class="acciones">
+      ${a.estado==="apartado"?`<button class="btn verde" onclick="abonarApartado('${a.id}')">💵 Registrar abono</button>
+      <button class="btn" ${a.saldo>0?"disabled":""} onclick="entregarApartado('${a.id}')">✅ Entregar</button>
+      ${esAdminUI()?`<button class="btn rojo" onclick="confirmarCancelarApartado('${a.id}')">Cancelar apartado</button>`:""}`:""}
+      <button class="btn sec" onclick="cerrarModal()">Cerrar</button></div>
+    ${a.estado==="apartado"&&a.saldo>0?`<div class="detalle centrado">Se entrega al liquidar el saldo.</div>`:""}`);
+}
+function abonarApartado(id){
+  const a=datos.apartados.find(x=>x.id===id);
+  const monto=r2(document.getElementById("abonoApartado").value);
+  if(!(monto>0)||monto>a.saldo){
+    document.getElementById("errorApartadoVer").innerHTML=
+      `<div class="aviso">El abono debe ser mayor a cero y no pasar del saldo ${dinero(a.saldo)}.</div>`;return;
+  }
+  a.abonos=a.abonos||[];a.abonos.push({id:uid(),monto,fecha:hoy(),formaPago:"Efectivo"});
+  a.saldo=r2(a.saldo-monto);guardar();pintarTodo();verApartado(id);
+}
+function entregarApartado(id){
+  const a=datos.apartados.find(x=>x.id===id);
+  if(a.saldo>0)return;
+  a.estado="entregado";a.fechaEntrega=hoy();guardar();pintarTodo();verApartado(id);
+  setTimeout(()=>confeti(.8),140);
+}
+function confirmarCancelarApartado(id){
+  abrirModal(`<h3>¿Cancelar este apartado?</h3>
+    <div class="desc">La mercancía regresa al stock. El anticipo se devuelve al cliente fuera del sistema.</div>
+    <div class="acciones"><button class="btn sec" onclick="verApartado('${id}')">No, volver</button>
+    <button class="btn rojo" onclick="cancelarApartado('${id}')">Sí, cancelar</button></div>`);
+}
+function cancelarApartado(id){
+  const a=datos.apartados.find(x=>x.id===id);
+  moverStock(a.items,a.sucursalId,1,"Cancelación de apartado",a.folio);
+  a.estado="cancelada";guardar();cerrarModal();pintarTodo();
+}
+
+/* ---------- Compartir, estado de cuenta y recordatorios ---------- */
+const textoVenta=v=>`${datos.negocio.nombre||datos.emisor.razonSocial||"Tu compra"} · ${v.folio}\n`+
+  v.items.map(it=>`• ${it.nombre} ×${it.cantidad} — ${dinero(it.importe)}`).join("\n")+
+  `\nTotal: ${dinero(v.total)} · ${v.fecha}\n${datos.negocio.mensajeTicket||"¡Gracias por tu compra!"}`;
+function compartirWhatsApp(texto,telefono){
+  const tel=String(telefono||"").replace(/\D/g,"");
+  window.open("https://wa.me/"+(tel.length>=10?(tel.startsWith("52")?tel:"52"+tel):"")+
+    "?text="+encodeURIComponent(texto),"_blank","noopener");
+}
+function compartirVenta(id){
+  const v=ventaDe(id);const c=clienteDe(v.clienteId);
+  compartirWhatsApp(textoVenta(v),c?c.telefono:"");
+}
+function compartirFactura(id){
+  const f=facturaDe(id);
+  const texto=`Tu factura ${f.folio} por ${dinero(f.total)} · ${f.fecha}`+
+    (f.facturamaId&&f.modoTimbrado==="produccion"?"":`\n(Modo prueba, sin validez ante el SAT)`);
+  const c=datos.clientes.find(x=>x.rfc===f.receptor.rfc);
+  compartirWhatsApp(texto,c?c.telefono:"");
+}
+function estadoCuentaCliente(clienteId){
+  const c=clienteDe(clienteId);if(!c)return;
+  const ventas=datos.ventas.filter(v=>v.clienteId===clienteId&&v.estado!=="cancelada")
+    .sort((a,b)=>b.creada-a.creada);
+  const saldo=r2(ventas.filter(v=>v.estado==="credito").reduce((a,v)=>a+v.saldo,0));
+  abrirModal(`<h3>👤 ${esc(c.nombre)}</h3>
+    <div class="desc">${esc(c.rfc||"Sin RFC")}${c.telefono?" · 📱 "+esc(c.telefono):""}
+    ${c.correo?" · ✉️ "+esc(c.correo):""} · ⭐ ${c.puntos||0} puntos</div>
+    <div class="totales">
+      <div class="r"><span>Compras</span><span>${ventas.length} · ${dinero(ventas.reduce((a,v)=>a+v.total,0))}</span></div>
+      <div class="r total"><span>Saldo por cobrar</span><span>${dinero(saldo)}</span></div>
+    </div>
+    <div class="lista" style="max-height:38dvh">${ventas.length?ventas.map(tarjetaVenta).join("")
+      :`<div class="vacio"><b>Sin compras todavía</b></div>`}</div>
+    <div class="acciones">
+      ${saldo>0?`<button class="btn verde" onclick="recordatorioCobro('${c.id}')">💬 Recordatorio por WhatsApp</button>`:""}
+      <button class="btn sec" onclick="abrirCliente('${c.id}')">✏️ Editar cliente</button>
+      <button class="btn sec" onclick="cerrarModal()">Cerrar</button></div>`);
+}
+function recordatorioCobro(clienteId){
+  const c=clienteDe(clienteId);
+  const vencidas=datos.ventas.filter(v=>v.clienteId===clienteId&&v.estado==="credito"&&v.saldo>0);
+  const saldo=r2(vencidas.reduce((a,v)=>a+v.saldo,0));
+  compartirWhatsApp(`Hola ${c.nombre}, te saludamos de ${datos.negocio.nombre||datos.emisor.razonSocial||"la tienda"}. `+
+    `Tu saldo pendiente es de ${dinero(saldo)} (${vencidas.map(v=>v.folio).join(", ")}). `+
+    `¿Nos ayudas a liquidarlo? ¡Gracias!`,c.telefono);
+}
+
+/* ---------- Documentos fiscales preparados ----------
+   Nacen en modo prueba con la misma forma de factura; el timbrado real de
+   cada tipo se conecta en el servidor (ver CONTINUIDAD). Nunca se afirma
+   validez ante el SAT en modo prueba. */
+function serieSucursal(sucursalId){
+  const s=sucursalDe(sucursalId);
+  if(s&&s.serie)return s.serie.toUpperCase();
+  return "";
+}
+function crearDocumentoFiscal(tipo,base){
+  const factura=Object.assign({
+    id:uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
+    fecha:hoy(),creada:Date.now(),estado:"timbrada",demo:true,tipoDocumento:tipo,
+    emisor:{...datos.emisor},uuid:"DEMO-"+uid().toUpperCase()+"-"+uid().toUpperCase(),
+    formaPago:"Por definir",formaPagoSat:"99",metodoPago:"PUE",notas:"",folioSustituido:""
+  },base);
+  datos.facturas.push(factura);return factura;
+}
+function facturaGlobal(periodo){
+  const ventas=datos.ventas.filter(v=>v.estado!=="cancelada"&&!v.facturada&&
+    !v.clienteId&&enPeriodo(v.fecha,periodo));
+  if(!ventas.length){
+    abrirModal(`<div class="centrado"><div style="font-size:52px">👥</div>
+      <h3>Nada que agrupar</h3><div class="desc">No hay ventas a público en general sin facturar en este periodo.</div></div>
+      <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Entendido</button></div>`);
+    return;
+  }
+  const total=r2(ventas.reduce((a,v)=>a+v.total,0));
+  const subtotal=r2(ventas.reduce((a,v)=>a+v.subtotal,0));
+  const iva=r2(ventas.reduce((a,v)=>a+v.iva,0));
+  const suc=sucursalActual();
+  const f=crearDocumentoFiscal("global",{
+    ventaId:null,ventaFolio:ventas.length+" ventas",publico:true,tipoReceptor:"Nacional",
+    receptor:{razonSocial:"PÚBLICO EN GENERAL",rfc:"XAXX010101000",email:"",
+      cp:datos.emisor.cp||"",uso:"S01",regimen:"616",direccion:""},
+    sucursalId:suc?suc.id:null,sucursalNombre:suc?suc.nombre:"Matriz",
+    sucursalEmoji:suc?suc.emoji||"🏪":"🏪",serie:serieSucursal(suc?suc.id:null),
+    lugarExpedicion:(suc&&suc.cp)||datos.emisor.cp||"",
+    items:[{productoId:null,nombre:"Ventas a público en general ("+ventas.length+" tickets)",
+      tipo:"servicio",cantidad:1,precio:total,iva:16,clave:"01010101",
+      unidad:"ACT · Actividad",importe:total}],
+    subtotal,descuento:0,ieps:0,iva,total,
+    global:{periodicidad:periodo==="hoy"?"01":periodo==="semana"?"02":"04",
+      meses:hoy().slice(5,7),anio:hoy().slice(0,4),ventas:ventas.map(v=>v.id)}});
+  ventas.forEach(v=>{v.facturada=true;v.facturaId=f.id;});
+  guardar();pintarTodo();verFactura(f.id,true);setTimeout(()=>confeti(1),140);
+}
+function abrirFacturaGlobal(){
+  abrirModal(`<h3>👥 Factura global</h3>
+    <div class="desc">Agrupa las ventas a público en general que nadie facturó,
+    en un solo documento. Nace en modo prueba.</div>
+    <div class="opciones tres">
+      <button class="opcion" onclick="facturaGlobal('hoy')"><span class="ic">📅</span>De hoy</button>
+      <button class="opcion" onclick="facturaGlobal('semana')"><span class="ic">🗓️</span>De la semana</button>
+      <button class="opcion" onclick="facturaGlobal('mes')"><span class="ic">📆</span>Del mes</button>
+    </div>
+    <div class="acciones"><button class="btn sec" onclick="cerrarModal()">Cancelar</button></div>`);
+}
+function notaCredito(facturaId){
+  const f=facturaDe(facturaId);if(!f)return;
+  const devoluciones=datos.devoluciones.filter(d=>d.ventaId===f.ventaId&&d.estado!=="cancelada");
+  const monto=devoluciones.length?r2(devoluciones.reduce((a,d)=>a+(d.total||0),0)):f.total;
+  const nc=crearDocumentoFiscal("notaCredito",{
+    ventaId:f.ventaId,ventaFolio:f.ventaFolio,publico:f.publico,tipoReceptor:f.tipoReceptor,
+    receptor:{...f.receptor,uso:"G02"},sucursalId:f.sucursalId,sucursalNombre:f.sucursalNombre,
+    sucursalEmoji:f.sucursalEmoji,serie:f.serie||"",lugarExpedicion:f.lugarExpedicion,
+    items:f.items.map(it=>({...it})),subtotal:r2(monto/(1.16)),descuento:0,ieps:0,
+    iva:r2(monto-monto/1.16),total:monto,formaPago:f.formaPago,formaPagoSat:f.formaPagoSat,
+    relacion:{tipo:"01",uuid:f.uuid,folio:f.folio},
+    notas:"Nota de crédito de la factura "+f.folio});
+  guardar();pintarTodo();verFactura(nc.id,true);
+}
+function complementoPago(ventaId){
+  const v=ventaDe(ventaId);if(!v||!v.facturaId)return;
+  const f=facturaDe(v.facturaId);
+  const abonos=datos.abonos.filter(a=>a.ventaId===ventaId);
+  const ultimo=abonos[abonos.length-1];
+  const monto=ultimo?ultimo.monto:r2(v.total-v.saldo);
+  if(!(monto>0)){
+    abrirModal(`<div class="centrado"><div style="font-size:52px">💳</div>
+      <h3>Aún no hay abonos</h3><div class="desc">Registra un abono y de ahí sale el complemento de pago.</div></div>
+      <div class="acciones"><button class="btn verde" onclick="abrirAbono('${ventaId}')">Registrar abono</button></div>`);
+    return;
+  }
+  const cp=crearDocumentoFiscal("complementoPago",{
+    ventaId:v.id,ventaFolio:v.folio,publico:false,tipoReceptor:"Nacional",
+    receptor:{...(f?f.receptor:{}),uso:"CP01"},sucursalId:v.sucursalId,
+    sucursalNombre:nombreSucursalVenta(v),sucursalEmoji:emojiSucursalVenta(v),
+    serie:serieSucursal(v.sucursalId),lugarExpedicion:v.sucursalCp||datos.emisor.cp||"",
+    items:[{productoId:null,nombre:"Pago",tipo:"servicio",cantidad:1,precio:0,iva:0,
+      clave:"84111506",unidad:"ACT · Actividad",importe:0}],
+    subtotal:0,descuento:0,ieps:0,iva:0,total:0,
+    formaPago:ultimo?ultimo.formaPago:"Transferencia",
+    formaPagoSat:(FORMAS_PAGO.find(([n])=>n===(ultimo?ultimo.formaPago:""))||["","03"])[1],
+    metodoPago:"PPD",
+    pago:{monto,fecha:ultimo?ultimo.fecha:hoy(),parcialidad:abonos.length||1,
+      saldoAnterior:r2(v.saldo+monto),saldoInsoluto:v.saldo,
+      uuidRelacionado:f?f.uuid:"",folioRelacionado:f?f.folio:""},
+    notas:"Complemento de pago de la factura "+(f?f.folio:"")});
+  guardar();pintarTodo();verFactura(cp.id,true);
+}
+
+/* ---------- Ayuda rápida ---------- */
+function abrirAyuda(){
+  abrirModal(`<h3>❓ Guía rápida</h3>
+    <div class="lista" style="max-height:60dvh">
+    ${[["🛒 Vender","Toca VENDER, toca productos, COBRAR y listo. El e-ticket sale con QR para facturar."],
+       ["🧾 Facturar","Desde el e-ticket o la venta: público en general en un toque, o cliente con RFC."],
+       ["💵 Caja","Abre con fondo, registra gastos/retiros y al final haz el corte: el sistema dice cuánto debe haber."],
+       ["🏪 Inventario","En Catálogo → Inventario ves existencias por sucursal, ajustas con motivo y ves el historial."],
+       ["📌 Apartados","Arma el carrito, toca Apartar en el detalle, deja anticipo y abona hasta liquidar."],
+       ["📒 Por cobrar","Ventas a crédito con saldo y vencimiento; abona y manda recordatorio por WhatsApp."],
+       ["📊 Reportes","Ventas por sucursal, vendedor y categoría, lo más vendido y exportar a Excel."],
+       ["📱 Instalar","En el navegador toca «Agregar a pantalla de inicio» y queda como app."]]
+      .map(([t,d])=>`<div class="item"><div><div class="principal">${t}</div>
+        <div class="detalle">${d}</div></div></div>`).join("")}
+    </div>
+    <div class="acciones"><button class="btn verde" onclick="cerrarModal()">¡A vender!</button></div>`);
+}
+
+/* ---------- Vendedores ---------- */
+function abrirVendedor(id){
+  const vd=id?datos.vendedores.find(x=>x.id===id):{nombre:"",comisionPct:""};
+  formEstado={...vd};
+  abrirModal(`<h3>${id?"Editar":"Nuevo"} vendedor</h3>
+    ${campoForm("Nombre *","nombre")}
+    ${campoForm("Comisión % (referencia)","comisionPct",'type="number" min="0" step="0.1" inputmode="decimal"')}
+    <div id="errorForm"></div>
+    <div class="acciones">
+      ${id?`<button class="btn rojo" onclick="confirmarBorrarVendedor('${id}')">🗑️ Eliminar</button>`:""}
+      <button class="btn sec" onclick="cerrarModal()">Cancelar</button>
+      <button class="btn verde" onclick="guardarVendedor('${id||""}')">Guardar</button></div>`);
+}
+function guardarVendedor(id){
+  if(!String(formEstado.nombre||"").trim()){
+    document.getElementById("errorForm").innerHTML=`<div class="aviso">Falta el nombre.</div>`;return;
+  }
+  const d={nombre:formEstado.nombre.trim(),comisionPct:Number(formEstado.comisionPct)||0};
+  if(id)Object.assign(datos.vendedores.find(x=>x.id===id),d);
+  else datos.vendedores.push({id:uid(),...d});
+  guardar();cerrarModal();pintarTodo();
+}
+function confirmarBorrarVendedor(id){
+  abrirModal(`<h3>🗑️ ¿Eliminar este vendedor?</h3>
+    <div class="desc">Sus ventas conservan su nombre en el historial.</div>
+    <div class="acciones"><button class="btn sec" onclick="cerrarModal()">No, volver</button>
+    <button class="btn rojo" onclick="datos.vendedores=datos.vendedores.filter(x=>x.id!=='${id}');guardar();cerrarModal();pintarTodo()">Sí, eliminar</button></div>`);
+}
+if("serviceWorker" in navigator&&location.protocol==="https:")
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
 
 ir("inicio");
 iniciarBackend();
