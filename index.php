@@ -675,9 +675,11 @@ header('X-Content-Type-Options: nosniff');
   #sec-vender .producto .emoji-pos{font-size:44px}
   #sec-vender .producto .cuerpo-pos{padding:9px 13px 11px}
   #sec-vender .producto .nombre{font-size:15.5px;line-height:1.15}
-  #sec-vender .producto .pills{flex-wrap:nowrap;overflow:hidden;gap:5px;margin-top:6px}
-  #sec-vender .producto .pill{padding:3px 8px;font-size:10.5px;white-space:nowrap}
-  #sec-vender .producto .pill:first-child{display:none}
+  #sec-vender .producto .pills{flex-wrap:nowrap;overflow:hidden;gap:4px;margin-top:6px}
+  #sec-vender .producto .pill{flex:0 0 auto;padding:3px 7px;font-size:10px;white-space:nowrap}
+  #sec-vender .producto .pill:first-child,#sec-vender .producto .pill.marca{display:none}
+  /* La categoría cede espacio; stock e IVA siempre completos. */
+  #sec-vender .producto .pill.cat{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
   #sec-vender .producto .precio{font-size:27px;padding-top:5px}
   #sec-vender .producto .agregar{padding:9px;margin-top:5px;font-size:15.5px}
   #sec-vender .producto .cantidad{margin-top:5px}
@@ -1258,10 +1260,10 @@ function pintarProductos(){
       <div class="nombre">${esc(p.nombre)}</div>
       <div class="pills">
         <span class="pill">${p.tipo==="producto"?"📦 Producto":"🛠️ Servicio"}</span>
-        ${p.categoria?`<span class="pill">${emojiCategoria(p.categoria)} ${esc(p.categoria)}</span>`:""}
-        ${p.marca?`<span class="pill">🏷️ ${esc(p.marca)}</span>`:""}
+        ${p.categoria?`<span class="pill cat">${emojiCategoria(p.categoria)} ${esc(p.categoria)}</span>`:""}
+        ${p.marca?`<span class="pill marca">🏷️ ${esc(p.marca)}</span>`:""}
         ${conStock?`<span class="pill ${p.stock<=3?"stock-bajo":""}">${p.stock<=3?"⚠️":"✅"} Quedan ${p.stock}</span>`:""}
-        <span class="pill iva">🧾 IVA incluido</span>
+        <span class="pill iva">🧾 IVA ✓</span>
       </div>
       <div class="precio">${dinero(p.precio)}</div>
       ${cant?`<div class="cantidad">

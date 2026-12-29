@@ -266,3 +266,7 @@ láminas de `Facturación AIZU.pptx` (texto + imágenes) contra el sistema.
   para que la primera fila se vea completa con «＋ Agregar» sin scroll en
   escritorio y móvil, aun con chip «⚠️ Quedan N». Probado: `node --check` OK,
   grep `gradient`=0. No subido a GitHub.
+- Chips de tarjeta POS sin recorte: «🧾 IVA ✓» corto, «⚠️ Quedan N» completo
+  con prioridad de espacio, categoría con ellipsis si es larga y marca oculta
+  en Vender; tarjeta no crece y primera fila sigue completa sin scroll.
+  Probado: `node --check` OK, grep `gradient`=0. No subido a GitHub.
