@@ -61,3 +61,20 @@ proyectos IQneting. Guillermo despliega; Buri programa y prueba.
 4. Verificar: indicador «☁️ Guardado en MariaDB», crear una sucursal,
    recargar y confirmar que sigue ahí; abrir en otro navegador, entrar
    y confirmar que ve los mismos datos.
+
+## Conectar Facturama sandbox (pruebas, sin validez fiscal)
+La conexión ya está programada (`api.php` acciones `facturama_estado`,
+`facturama_timbrar`, `facturama_cancelar`, `facturama_descargar`, con
+sesión + CSRF; API Multiemisor CFDI 4.0). Para activarla:
+1. Crear cuenta gratuita en **dev.facturama.mx** (independiente de producción).
+2. Registrar ahí el CSD de prueba del SAT (RFC **EKU9003173C9**).
+3. En el `config.php` **fuera de public_html** agregar:
+   `'facturama_usuario'=>'...','facturama_password'=>'...','facturama_modo'=>'sandbox'`
+   (ver `config.example.php`). Nunca en GitHub ni en el navegador.
+4. En ⚙️ Ajustes poner emisor de prueba: RFC EKU9003173C9, su razón
+   social/régimen y un CP de 5 dígitos.
+5. Abrir una factura y tocar **🧪 TIMBRAR EN SANDBOX**: guarda UUID real
+   de sandbox, permite descargar XML/PDF de Facturama y cancelar
+   (motivo 02). Todo etiquetado SANDBOX, sin validez ante el SAT.
+Producción: solo cuando se contrate el plan, con CSD y datos reales de
+Esteban, cambiando `facturama_modo` a `'produccion'` en config.php.

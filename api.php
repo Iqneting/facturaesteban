@@ -166,6 +166,199 @@ function validarDatos(array $d): void {
     }
 }
 
+// ---------- Facturama (sandbox por defecto) ----------
+// Credenciales SOLO desde config.php fuera de public_html:
+// facturama_usuario, facturama_password, facturama_modo
+// ('sandbox' por defecto; 'produccion' solo si config lo dice explícito).
+// Nunca se exponen al navegador ni se escriben en logs/auditoría.
+function facturamaConfig(array $cfg): array {
+    $modo = (($cfg['facturama_modo'] ?? 'sandbox') === 'produccion') ? 'produccion' : 'sandbox';
+    return [
+        'usuario' => trim((string)($cfg['facturama_usuario'] ?? '')),
+        'password' => (string)($cfg['facturama_password'] ?? ''),
+        'modo' => $modo,
+        'host' => $modo === 'produccion' ? 'https://api.facturama.mx' : 'https://apisandbox.facturama.mx',
+    ];
+}
+function facturamaExigirConfig(array $cfg): array {
+    $f = facturamaConfig($cfg);
+    if ($f['usuario'] === '' || $f['password'] === '') {
+        errorJson('Falta conectar Facturama: crea tu cuenta gratuita en dev.facturama.mx y pon facturama_usuario y facturama_password en el config.php fuera de public_html.', 503);
+    }
+    return $f;
+}
+function r2f(float $n): float { return round($n + 1e-9, 2); }
+
+// Arma el payload CFDI 4.0 multiemisor desde la factura del frontend.
+// Precios con IVA incluido: se desglosa al revés ($116 → 100 + 16).
+// Devuelve [payload|null, errores[], avisos[]].
+function armarPayloadFacturama(array $factura, array $emisor, string $modo): array {
+    $errores = []; $avisos = [];
+    $rfcEmisor = strtoupper(trim((string)($emisor['rfc'] ?? '')));
+    $nombreEmisor = trim((string)($emisor['razonSocial'] ?? ''));
+    $regimenEmisor = trim((string)($emisor['regimen'] ?? ''));
+    $cpExpedicion = trim((string)($factura['lugarExpedicion'] ?? ''));
+    if (!preg_match('/^\d{5}$/', $cpExpedicion)) $cpExpedicion = trim((string)($emisor['cp'] ?? ''));
+    if ($nombreEmisor === '' || stripos($nombreEmisor, 'DEMO') !== false) {
+        $errores[] = 'la razón social del emisor en ⚙️ Ajustes';
+    }
+    if (strlen($rfcEmisor) < 12 || $rfcEmisor === 'DEMO010101000') {
+        $errores[] = 'el RFC del emisor en ⚙️ Ajustes' .
+            ($modo === 'sandbox' ? ' (en sandbox usa el RFC de prueba EKU9003173C9 registrado en tu cuenta dev)' : '');
+    }
+    if ($regimenEmisor === '') $errores[] = 'el régimen fiscal del emisor en ⚙️ Ajustes';
+    if (!preg_match('/^\d{5}$/', $cpExpedicion)) {
+        $errores[] = 'el CP del emisor (lugar de expedición) en ⚙️ Ajustes o en la sucursal';
+    }
+    if ($modo === 'sandbox' && strlen($rfcEmisor) >= 12 && $rfcEmisor !== 'EKU9003173C9') {
+        $avisos[] = 'En sandbox Facturama solo acepta el RFC/CSD de prueba EKU9003173C9 registrado en la cuenta dev; ' .
+                    'si tu cuenta no tiene ese CSD, Facturama rechazará el timbrado.';
+    }
+    $items = is_array($factura['items'] ?? null) ? $factura['items'] : [];
+    if (!$items) $errores[] = 'conceptos en la factura';
+    if (abs((float)($factura['ieps'] ?? 0)) > 0.005) {
+        $errores[] = 'quitar el IEPS: esta conexión sandbox aún no lo manda a Facturama';
+    }
+    $receptor = is_array($factura['receptor'] ?? null) ? $factura['receptor'] : [];
+    $rfcReceptor = strtoupper(trim((string)($receptor['rfc'] ?? '')));
+    $esPublico = !empty($factura['publico']) || $rfcReceptor === 'XAXX010101000' || $rfcReceptor === '';
+    if ($esPublico) {
+        $receiver = ['Rfc' => 'XAXX010101000', 'Name' => 'PUBLICO EN GENERAL',
+                     'CfdiUse' => 'S01', 'FiscalRegime' => '616',
+                     'TaxZipCode' => $cpExpedicion];
+    } else {
+        $cpReceptor = trim((string)($receptor['cp'] ?? ''));
+        if (strlen($rfcReceptor) < 12) $errores[] = 'el RFC completo del receptor';
+        if (trim((string)($receptor['razonSocial'] ?? '')) === '') $errores[] = 'la razón social del receptor';
+        if (!preg_match('/^\d{5}$/', $cpReceptor)) $errores[] = 'el CP fiscal del receptor (5 dígitos)';
+        if (trim((string)($receptor['regimen'] ?? '')) === '') $errores[] = 'el régimen fiscal del receptor';
+        $receiver = [
+            'Rfc' => $rfcReceptor,
+            'Name' => trim((string)($receptor['razonSocial'] ?? '')),
+            'CfdiUse' => trim((string)($receptor['uso'] ?? '')) ?: 'G03',
+            'FiscalRegime' => trim((string)($receptor['regimen'] ?? '')),
+            'TaxZipCode' => $cpReceptor,
+        ];
+    }
+    // Conceptos: descuento global repartido en proporción al importe.
+    $descuentoGlobal = max(0.0, (float)($factura['descuento'] ?? 0));
+    $brutoTotal = 0.0;
+    foreach ($items as $it) {
+        $brutoTotal += (float)($it['cantidad'] ?? 0) * (float)($it['precio'] ?? 0);
+    }
+    $conceptos = []; $sumaTotal = 0.0; $descuentoRepartido = 0.0;
+    foreach ($items as $i => $it) {
+        $cantidad = (float)($it['cantidad'] ?? 0);
+        $precioConIva = (float)($it['precio'] ?? 0);
+        $tasa = max(0.0, (float)($it['iva'] ?? 16)) / 100;
+        if ($cantidad <= 0 || $precioConIva < 0) { $errores[] = 'cantidades y precios válidos en los conceptos'; continue; }
+        $unitPrice = r2f($precioConIva / (1 + $tasa));
+        $subtotal = r2f($unitPrice * $cantidad);
+        $esUltimo = $i === count($items) - 1;
+        $descuento = $esUltimo
+            ? r2f($descuentoGlobal - $descuentoRepartido)
+            : ($brutoTotal > 0 ? r2f($descuentoGlobal * ($cantidad * $precioConIva) / $brutoTotal) : 0.0);
+        $descuento = max(0.0, min($descuento, $subtotal));
+        $descuentoRepartido = r2f($descuentoRepartido + $descuento);
+        $base = r2f($subtotal - $descuento);
+        $iva = r2f($base * $tasa);
+        $total = r2f($base + $iva);
+        $sumaTotal = r2f($sumaTotal + $total);
+        $unidad = trim((string)($it['unidad'] ?? 'H87 · Pieza'));
+        $claveUnidad = trim(explode('·', $unidad)[0]) ?: 'H87';
+        $concepto = [
+            'ProductCode' => trim((string)($it['clave'] ?? '')) ?: '01010101',
+            'Description' => mb_substr(trim((string)($it['nombre'] ?? 'Concepto')), 0, 1000),
+            'Unit' => $unidad,
+            'UnitCode' => $claveUnidad,
+            'UnitPrice' => $unitPrice,
+            'Quantity' => $cantidad,
+            'Subtotal' => $subtotal,
+            'Discount' => $descuento,
+            'TaxObject' => $tasa > 0 ? '02' : '01',
+            'Total' => $total,
+        ];
+        if ($tasa > 0) {
+            $concepto['Taxes'] = [[
+                'Total' => $iva, 'Name' => 'IVA', 'Base' => $base,
+                'Rate' => $tasa, 'IsRetention' => false,
+            ]];
+        }
+        $conceptos[] = $concepto;
+    }
+    $totalFactura = (float)($factura['total'] ?? 0);
+    if ($conceptos && abs($sumaTotal - $totalFactura) > 0.05) {
+        $errores[] = 'que el total de conceptos ($' . number_format($sumaTotal, 2) .
+                     ') coincida con el total de la factura ($' . number_format($totalFactura, 2) .
+                     '); ISR, intereses o puntos aún no se mandan a Facturama en esta etapa';
+    }
+    if ($errores) return [null, array_values(array_unique($errores)), $avisos];
+    $formaPago = (string)($factura['formaPagoSat'] ?? '99');
+    if (!in_array($formaPago, ['01','02','03','04','28','99'], true)) $formaPago = '99';
+    $folioNumerico = preg_replace('/\D+/', '', (string)($factura['folio'] ?? ''));
+    $payload = [
+        'NameId' => '1',
+        'Folio' => $folioNumerico !== '' ? (string)(int)$folioNumerico : '1',
+        'CfdiType' => 'I',
+        'PaymentForm' => $formaPago,
+        'PaymentMethod' => (($factura['metodoPago'] ?? 'PUE') === 'PPD') ? 'PPD' : 'PUE',
+        'ExpeditionPlace' => $cpExpedicion,
+        'Currency' => 'MXN',
+        'Issuer' => ['Rfc' => $rfcEmisor, 'Name' => $nombreEmisor, 'FiscalRegime' => $regimenEmisor],
+        'Receiver' => $receiver,
+        'Items' => $conceptos,
+    ];
+    return [$payload, [], $avisos];
+}
+
+// Llamada HTTPS a Facturama con Basic auth. Devuelve [http, json|null, crudo].
+// Nunca incluye credenciales en errores ni en auditoría.
+function facturamaLlamar(array $f, string $metodo, string $ruta, ?array $payload = null): array {
+    if (!function_exists('curl_init')) {
+        errorJson('El servidor no tiene cURL activado para conectar con Facturama.', 503);
+    }
+    $ch = curl_init($f['host'] . $ruta);
+    $opciones = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CUSTOMREQUEST => $metodo,
+        CURLOPT_USERPWD => $f['usuario'] . ':' . $f['password'],
+        CURLOPT_HTTPAUTH => CURLAUTH_BASIC,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
+    ];
+    if ($payload !== null) $opciones[CURLOPT_POSTFIELDS] = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    curl_setopt_array($ch, $opciones);
+    $crudo = curl_exec($ch);
+    $http = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $falloRed = curl_errno($ch) !== 0;
+    curl_close($ch);
+    if ($falloRed || $crudo === false) {
+        errorJson('No se pudo conectar con Facturama (' . $f['modo'] . '). Revisa la conexión e inténtalo otra vez.', 502);
+    }
+    $json = json_decode((string)$crudo, true);
+    return [$http, is_array($json) ? $json : null, (string)$crudo];
+}
+function facturamaErrorClaro(?array $json, int $http, string $modo): string {
+    $partes = [];
+    if ($json) {
+        foreach (['Message', 'message', 'error_description', 'Error'] as $clave) {
+            if (!empty($json[$clave]) && is_string($json[$clave])) $partes[] = $json[$clave];
+        }
+        if (!empty($json['ModelState']) && is_array($json['ModelState'])) {
+            foreach ($json['ModelState'] as $mensajes) {
+                foreach ((array)$mensajes as $m) if (is_string($m)) $partes[] = $m;
+            }
+        }
+    }
+    if ($http === 401) $partes[] = 'credenciales de Facturama rechazadas (revisa facturama_usuario y facturama_password en config.php)';
+    $detalle = trim(implode(' ', array_unique($partes)));
+    return 'Facturama (' . $modo . ') rechazó la operación' .
+           ($detalle !== '' ? ': ' . mb_substr($detalle, 0, 600) : ' (HTTP ' . $http . ').');
+}
+
 // ---------- Enrutador ----------
 $accion = $_GET['accion'] ?? 'estado';
 $cfg = cargarConfig();
@@ -335,6 +528,103 @@ try {
             responder(['ok' => true, 'entidad' => $nombre,
                        'items' => $estado[$nombre] ?? [],
                        'version' => $fila ? (int)$fila['version'] : 0]);
+        }
+
+        case 'facturama_estado': {
+            exigirSesion();
+            exigirCsrf();
+            $f = facturamaConfig($cfg);
+            responder(['ok' => true,
+                       'configurado' => $f['usuario'] !== '' && $f['password'] !== '',
+                       'modo' => $f['modo']]);
+        }
+
+        case 'facturama_timbrar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirSesion();
+            exigirCsrf();
+            $f = facturamaExigirConfig($cfg);
+            $in = cuerpoJson();
+            $factura = is_array($in['factura'] ?? null) ? $in['factura'] : [];
+            $emisor = is_array($in['emisor'] ?? null) ? $in['emisor'] : [];
+            if (!empty($factura['facturamaId'])) {
+                errorJson('Esta factura ya se timbró en Facturama (' . $f['modo'] . '). No se duplica.', 409);
+            }
+            [$payload, $errores, $avisos] = armarPayloadFacturama($factura, $emisor, $f['modo']);
+            if ($payload === null) {
+                errorJson('Falta ' . implode(', ', $errores) . '.', 422);
+            }
+            [$http, $json] = facturamaLlamar($f, 'POST', '/api-lite/4/cfdis', $payload);
+            $uuid = $json['Complement']['TaxStamp']['Uuid']
+                 ?? $json['TaxStamp']['Uuid'] ?? null;
+            $id = $json['Id'] ?? null;
+            if ($http < 200 || $http >= 300 || !$id || !$uuid) {
+                errorJson(facturamaErrorClaro($json, $http, $f['modo']), 502);
+            }
+            auditar($pdo, (int)$u['id'], 'facturama_timbrar', 'facturas', [
+                'folio' => (string)($factura['folio'] ?? ''),
+                'modo' => $f['modo'], 'uuid' => $uuid,
+            ]);
+            responder(['ok' => true, 'facturamaId' => $id, 'uuid' => $uuid,
+                       'modo' => $f['modo'],
+                       'estadoTimbrado' => $f['modo'] === 'sandbox' ? 'timbrada-sandbox' : 'timbrada',
+                       'avisos' => $avisos]);
+        }
+
+        case 'facturama_cancelar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirSesion();
+            exigirCsrf();
+            $f = facturamaExigirConfig($cfg);
+            $in = cuerpoJson();
+            $id = trim((string)($in['facturamaId'] ?? ''));
+            if ($id === '') errorJson('Falta el identificador de Facturama de esta factura.');
+            [$http, $json] = facturamaLlamar(
+                $f, 'DELETE', '/api-lite/cfdis/' . rawurlencode($id) . '?motive=02');
+            if ($http < 200 || $http >= 300) {
+                errorJson(facturamaErrorClaro($json, $http, $f['modo']), 502);
+            }
+            auditar($pdo, (int)$u['id'], 'facturama_cancelar', 'facturas', [
+                'modo' => $f['modo'], 'facturamaId' => $id,
+                'status' => $json['Status'] ?? null,
+            ]);
+            responder(['ok' => true, 'modo' => $f['modo'],
+                       'status' => $json['Status'] ?? 'canceled',
+                       'message' => $json['Message'] ?? '']);
+        }
+
+        case 'facturama_descargar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            exigirSesion();
+            exigirCsrf();
+            $f = facturamaExigirConfig($cfg);
+            $in = cuerpoJson();
+            $id = trim((string)($in['facturamaId'] ?? ''));
+            $formato = strtolower(trim((string)($in['formato'] ?? 'xml')));
+            if ($id === '') errorJson('Falta el identificador de Facturama de esta factura.');
+            if (!in_array($formato, ['xml', 'pdf'], true)) errorJson('Formato no válido: usa xml o pdf.');
+            // Ruta multiemisor v4; respaldo: ruta clásica issuedLite.
+            [$http, $json, $crudo] = facturamaLlamar(
+                $f, 'GET', '/api-lite/4/cfdis/' . $formato . '/' . rawurlencode($id));
+            if ($http === 404) {
+                [$http, $json, $crudo] = facturamaLlamar(
+                    $f, 'GET', '/cfdi/' . $formato . '/issuedLite/' . rawurlencode($id));
+            }
+            if ($http < 200 || $http >= 300) {
+                errorJson(facturamaErrorClaro($json, $http, $f['modo']), 502);
+            }
+            $contenido = null;
+            if ($json && !empty($json['Content']) && is_string($json['Content'])) {
+                $contenido = $json['Content']; // ya viene en base64
+            } elseif ($crudo !== '') {
+                $contenido = base64_encode($crudo);
+            }
+            if ($contenido === null) {
+                errorJson('Facturama no devolvió el archivo ' . strtoupper($formato) . '.', 502);
+            }
+            responder(['ok' => true, 'formato' => $formato,
+                       'contentType' => $formato === 'pdf' ? 'application/pdf' : 'text/xml',
+                       'contenidoBase64' => $contenido]);
         }
 
         default:

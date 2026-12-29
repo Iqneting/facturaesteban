@@ -1776,7 +1776,7 @@ function pintarFacturar(){
         <button class="chip ${f.demo?"sel":""}" onclick="facturarEstado.demo=!facturarEstado.demo;pintarFacturar()">
           ${f.demo?"☑":"☐"} Generar factura demo</button>
       </div>
-      ${f.demo?"":`<div class="aviso">El timbrado real aún no está conectado (falta PAC, datos fiscales del emisor y CSD). Se generará como DEMO de todas formas.</div>`}
+      ${f.demo?"":`<div class="aviso">Se genera la factura y en su pantalla la timbras en Facturama sandbox con un toque. Sandbox no tiene validez ante el SAT.</div>`}
       <label class="campo">Tipo de receptor</label>
       <div class="chips">
         ${["Nacional","Extranjero"].map(t=>`<button class="chip ${f.tipoReceptor===t?"sel":""}"
@@ -1875,7 +1875,7 @@ function pintarFacturas(){
       <div class="avatar">🧾</div>
       <div><div class="principal">${esc(f.folio)} · ${esc(f.receptor.razonSocial)}</div>
       <div class="detalle">${esc(f.fecha)} · Venta ${esc(f.ventaFolio)} · ${esc(f.sucursalEmoji||"🏪")} ${esc(f.sucursalNombre||"Matriz")} · ${esc(f.receptor.rfc)}</div>
-      <span class="estado ${f.estado}">${f.estado==="cancelada"?"CANCELADA":"TIMBRADA DEMO"}</span></div>
+      <span class="estado ${f.estado}">${f.estado==="cancelada"?"CANCELADA":f.facturamaId?(f.modoTimbrado!=="produccion"?"🧪 SANDBOX":"TIMBRADA"):"TIMBRADA DEMO"}</span></div>
       <div class="importe">${dinero(f.total)}</div></button>`).join(""):
     `<div class="vacio"><div class="grande">📄</div><b>Sin facturas aquí</b>
      Las facturas nacen desde una venta: vende y toca Facturar.</div>`;
@@ -1885,9 +1885,11 @@ function verFactura(id,recien){
   const r=f.receptor;
   abrirModal(`
     ${recien?`<div class="centrado no-imprimir">${htmlCheck()}</div>
-      <div class="ok exito no-imprimir">¡Factura DEMO generada desde la venta ${esc(f.ventaFolio)}!<br>Aún no timbra ante el SAT.</div>`:""}
+      <div class="ok exito no-imprimir">${f.facturamaId
+        ?(f.modoTimbrado!=="produccion"?"🧪 ¡Timbrada en SANDBOX!<br>UUID real de Facturama, sin validez ante el SAT.":"🧾 ¡Factura timbrada en Facturama!")
+        :"¡Factura generada desde la venta "+esc(f.ventaFolio)+"!<br>Toca 🧪 TIMBRAR EN SANDBOX para probarla en Facturama."}</div>`:""}
     <div class="factura-doc ${recien?"recien":""}">
-      <div class="sello-demo">DEMO</div>
+      <div class="sello-demo">${f.facturamaId?(f.modoTimbrado!=="produccion"?"SANDBOX":"TIMBRADA"):"DEMO"}</div>
       <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap">
         <div><h4>FACTURA</h4><div class="detalle">Folio: ${esc(f.folio)} · Venta ${esc(f.ventaFolio)}</div></div>
         <div class="detalle">Fecha de emisión: ${esc(f.fecha)}<br>UUID: ${esc(f.uuid)}</div>
@@ -1942,13 +1944,14 @@ function verFactura(id,recien){
           <div class="sello"><b>Cadena original (DEMO):</b><br>||1.1|${esc(f.uuid)}|${esc(f.fecha)}|DEMO||</div>
         </div>
       </div>
-      <p class="detalle centrado">Representación impresa de un CFDI 4.0 · Documento DEMO, sin validez fiscal</p>
+      <p class="detalle centrado">Representación impresa de un CFDI 4.0 · ${f.facturamaId?(f.modoTimbrado!=="produccion"?"SANDBOX · sin validez ante el SAT":"Timbrada en Facturama"):"Documento DEMO, sin validez fiscal"}</p>
     </div>
+    ${bloqueFacturama(f)}
     <div class="acciones no-imprimir">
-      <button class="btn verde" onclick="descargarXml('${f.id}')">⬇️ Descargar XML (DEMO)</button>
+      ${f.facturamaId?"":`<button class="btn verde" onclick="descargarXml('${f.id}')">⬇️ Descargar XML (DEMO)</button>`}
       ${r.email?`<a class="btn sec" style="text-decoration:none;display:inline-block" href="mailto:${esc(r.email)}?subject=${encodeURIComponent("Tu factura "+f.folio)}&body=${encodeURIComponent("Hola, tu factura "+f.folio+" por "+dinero(f.total)+" (DEMO).")}">✉️ Enviar por correo</a>`:""}
       <button class="btn sec" onclick="window.print()">🖨️ Imprimir</button>
-      ${f.estado!=="cancelada"?`<button class="btn rojo" onclick="confirmarCancelarFactura('${f.id}')">Cancelar factura</button>`:""}
+      ${f.estado!=="cancelada"&&!f.facturamaId?`<button class="btn rojo" onclick="confirmarCancelarFactura('${f.id}')">Cancelar factura</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cerrar</button>
     </div>`);
 }
@@ -2453,7 +2456,8 @@ function pintarDevoluciones(){
 function abrirAjustes(){
   formEstado={...datos.emisor};
   abrirModal(`<h3>⚙️ Ajustes</h3>
-    <div class="desc">Datos del emisor para la factura DEMO. El timbrado real se conecta con el PAC.</div>
+    <div class="desc">Datos del emisor para facturar. Para sandbox usa el RFC de prueba EKU9003173C9.</div>
+    ${tarjetaFacturama()}
     ${campoForm("Razón social del emisor","razonSocial")}
     <div class="dos">
       <div>${campoForm("RFC del emisor","rfc",'style="text-transform:uppercase"')}</div>
@@ -2523,7 +2527,8 @@ async function escanearCodigo(){
 /* ===== Backend MariaDB (api.php) con respaldo DEMO local =====
    Si hay config + conexión en Hostinger, pide login y guarda en MariaDB.
    Si no, sigue en localStorage etiquetado DEMO, sin romperse. */
-let backend={activo:false,usuario:null,csrf:"",version:0,sincronizando:false,pendiente:false,temporizador:null};
+let backend={activo:false,usuario:null,csrf:"",version:0,sincronizando:false,pendiente:false,temporizador:null,
+  facturama:{configurado:false,modo:"sandbox",cargado:false}};
 let loginEstado={nombre:"",correo:"",clave:"",crearAdmin:false};
 function pintarSync(texto,clase){
   const el=document.getElementById("estadoSync");
@@ -2576,9 +2581,11 @@ async function cargarDesdeBackend(){
       localStorage.setItem(CLAVE,JSON.stringify(datos));
       pintarTodo();
       pintarSync("☁️ Guardado en MariaDB","ok");
+      cargarFacturamaEstado();
     }else{
       // Base vacía: sube lo que haya en este navegador como estado inicial.
       await sincronizarAhora();
+      cargarFacturamaEstado();
     }
   }catch(e){
     pintarSync("⚠️ Sin conexión · guardado en este navegador","aviso");
@@ -2614,6 +2621,129 @@ async function sincronizarAhora(){
   }
   backend.sincronizando=false;
   if(backend.pendiente){backend.pendiente=false;programarSync();}
+}
+
+/* ===== Facturama sandbox (credenciales solo en config.php del servidor) ===== */
+async function cargarFacturamaEstado(){
+  if(!backend.activo||!backend.usuario)return;
+  try{
+    const r=await api("facturama_estado");
+    backend.facturama={configurado:!!r.configurado,modo:r.modo||"sandbox",cargado:true};
+  }catch(e){backend.facturama={configurado:false,modo:"sandbox",cargado:true};}
+}
+function tarjetaFacturama(){
+  const f=backend.facturama;
+  if(!backend.activo||!backend.usuario)
+    return `<div class="aviso">🧪 <b>Facturama:</b> inicia sesión con MariaDB para conectar el timbrado sandbox.</div>`;
+  if(f.configurado&&f.modo==="sandbox")
+    return `<div class="ok">🧪 <b>Facturama conectado en SANDBOX.</b><br>
+      En cada factura verás el botón «🧪 TIMBRAR EN SANDBOX». Es prueba real contra Facturama,
+      pero <b>sin validez ante el SAT</b>. En sandbox el emisor debe ser el RFC de prueba
+      <b>EKU9003173C9</b> con su CSD registrado en tu cuenta dev.</div>`;
+  if(f.configurado)
+    return `<div class="aviso">🧾 <b>Facturama en PRODUCCIÓN.</b> Timbrar aquí sí tiene validez fiscal.
+      Revisa datos del emisor y CSD antes de timbrar.</div>`;
+  return `<div class="aviso">🧪 <b>Facturama: falta conectar.</b><br>
+    1. Crea tu cuenta gratuita en <b>dev.facturama.mx</b>.<br>
+    2. Registra ahí el CSD de prueba (RFC EKU9003173C9).<br>
+    3. Pon <b>facturama_usuario</b> y <b>facturama_password</b> en el config.php fuera de public_html
+    (modo sandbox). Nunca en esta pantalla ni en GitHub.</div>`;
+}
+function explicarFacturama(){
+  abrirModal(`<div class="centrado"><div style="font-size:52px">🧪</div>
+    <h3>Falta conectar Facturama</h3>
+    <div class="desc">Crea tu cuenta gratuita en <b>dev.facturama.mx</b>, registra el CSD de prueba
+    (RFC EKU9003173C9) y pon el usuario y la contraseña en el <b>config.php fuera de public_html</b>.
+    En cuanto estén, este botón timbra en sandbox, sin validez ante el SAT.</div></div>
+    <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Entendido</button></div>`);
+}
+function bloqueFacturama(f){
+  const fm=backend.facturama;
+  if(f.facturamaId){
+    const sandbox=f.modoTimbrado!=="produccion";
+    const cancelada=f.estadoTimbrado&&f.estadoTimbrado.indexOf("cancelada")===0;
+    return `<div class="${cancelada?"aviso":"ok"} no-imprimir">
+      ${sandbox?"🧪 <b>SANDBOX · sin validez ante el SAT</b>":"🧾 <b>Timbrada en Facturama</b>"}<br>
+      UUID: <b>${esc(f.uuid)}</b>${f.fechaTimbrado?`<br>Timbrada: ${esc(f.fechaTimbrado)}`:""}
+      ${cancelada?"<br>🚫 Cancelada en Facturama (motivo 02).":""}</div>
+    <div class="acciones no-imprimir">
+      <button class="btn verde" onclick="descargarFacturama('${f.id}','xml')">⬇️ XML de Facturama</button>
+      <button class="btn sec" onclick="descargarFacturama('${f.id}','pdf')">⬇️ PDF de Facturama</button>
+      ${!cancelada?`<button class="btn rojo" onclick="confirmarCancelarFacturama('${f.id}')">🚫 Cancelar en ${sandbox?"sandbox":"Facturama"}</button>`:""}
+    </div>`;
+  }
+  if(f.estado==="cancelada")return "";
+  if(!backend.activo||!backend.usuario||!fm.configurado)
+    return `<div class="no-imprimir">
+      <button class="btn-gigante" onclick="explicarFacturama()">🧪 TIMBRAR EN SANDBOX</button>
+      <div class="desc centrado">Falta conectar Facturama: toca el botón y te digo qué falta.</div></div>`;
+  const sandbox=fm.modo!=="produccion";
+  const rfcEmisor=String((f.emisor||datos.emisor).rfc||"").toUpperCase();
+  return `<div class="no-imprimir">
+    <button class="btn-gigante" ${f.timbrando?"disabled":""} onclick="timbrarFacturama('${f.id}')">
+      ${f.timbrando?"⏳ Timbrando…":sandbox?"🧪 TIMBRAR EN SANDBOX":"🧾 TIMBRAR EN FACTURAMA"}</button>
+    ${sandbox?`<div class="desc centrado">Prueba real contra Facturama sandbox · <b>sin validez ante el SAT</b></div>`:""}
+    ${sandbox&&rfcEmisor!=="EKU9003173C9"?`<div class="aviso">⚠️ En sandbox el emisor debe ser el RFC de prueba
+      <b>EKU9003173C9</b> con su CSD en tu cuenta dev. Ponlo en ⚙️ Ajustes o Facturama lo rechazará.</div>`:""}
+    <div id="errorFacturama"></div></div>`;
+}
+async function timbrarFacturama(id){
+  const f=facturaDe(id);if(!f||f.facturamaId||f.timbrando)return;
+  f.timbrando=true;verFactura(id);
+  try{
+    const r=await api("facturama_timbrar",{method:"POST",body:{factura:f,emisor:datos.emisor}});
+    f.facturamaId=r.facturamaId;f.uuid=r.uuid;f.modoTimbrado=r.modo;
+    f.estadoTimbrado=r.estadoTimbrado;
+    f.fechaTimbrado=new Date().toLocaleString("es-MX",{timeZone:"America/Mexico_City"});
+    f.demo=false;delete f.timbrando;
+    guardar();pintarTodo();verFactura(id,true);confeti(1.25);
+  }catch(e){
+    delete f.timbrando;verFactura(id);
+    const caja=document.getElementById("errorFacturama");
+    if(caja)caja.innerHTML=`<div class="aviso">${esc((e&&e.error)||"No se pudo timbrar en Facturama. Inténtalo otra vez.")}</div>`;
+  }
+}
+async function descargarFacturama(id,formato){
+  const f=facturaDe(id);if(!f||!f.facturamaId)return;
+  try{
+    const r=await api("facturama_descargar",{method:"POST",
+      body:{facturamaId:f.facturamaId,formato:formato}});
+    const bin=atob(r.contenidoBase64);const bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([bytes],{type:r.contentType}));
+    const a=document.createElement("a");a.href=url;
+    a.download="factura-"+f.folio+(f.modoTimbrado!=="produccion"?"-SANDBOX":"")+"."+formato;
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  }catch(e){
+    abrirModal(`<div class="centrado"><div style="font-size:52px">⚠️</div>
+      <h3>No se pudo descargar</h3><div class="desc">${esc((e&&e.error)||"Inténtalo otra vez.")}</div></div>
+      <div class="acciones"><button class="btn verde" onclick="verFactura('${id}')">Volver a la factura</button></div>`);
+  }
+}
+function confirmarCancelarFacturama(id){
+  const f=facturaDe(id);const sandbox=f.modoTimbrado!=="produccion";
+  abrirModal(`<h3>¿Cancelar en ${sandbox?"sandbox":"Facturama"}?</h3>
+    <div class="desc">Se cancela en Facturama con motivo 02 (errores sin relación).
+    ${sandbox?"Es sandbox: no tiene efecto ante el SAT.":"Ojo: en producción sí tiene efecto fiscal."}
+    La factura queda en el historial y la venta podrá facturarse de nuevo.</div>
+    <div class="acciones"><button class="btn sec" onclick="verFactura('${id}')">No, volver</button>
+    <button class="btn rojo" onclick="cancelarFacturama('${id}')">Sí, cancelar</button></div>`);
+}
+async function cancelarFacturama(id){
+  const f=facturaDe(id);if(!f||!f.facturamaId)return;
+  try{
+    await api("facturama_cancelar",{method:"POST",body:{facturamaId:f.facturamaId}});
+    f.estadoTimbrado=f.modoTimbrado!=="produccion"?"cancelada-sandbox":"cancelada";
+    f.estado="cancelada";
+    const v=ventaDe(f.ventaId);
+    if(v&&v.facturaId===id){v.facturada=false;v.facturaId=null;}
+    guardar();pintarTodo();verFactura(id);
+  }catch(e){
+    abrirModal(`<div class="centrado"><div style="font-size:52px">⚠️</div>
+      <h3>No se pudo cancelar</h3><div class="desc">${esc((e&&e.error)||"Inténtalo otra vez.")}</div></div>
+      <div class="acciones"><button class="btn verde" onclick="verFactura('${id}')">Volver a la factura</button></div>`);
+  }
 }
 function abrirLogin(crearAdmin){
   loginEstado={nombre:"",correo:"",clave:"",crearAdmin:!!crearAdmin};

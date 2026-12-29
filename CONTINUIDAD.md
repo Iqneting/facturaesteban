@@ -317,3 +317,26 @@ fuera de `public_html` creándose en paralelo, formato
   tache ✕ grande arriba a la derecha (en todo modal) o sus botones
   explícitos. El login/crear admin también tiene tache, pero deja
   visible el botón «🔐 Entrar» en el encabezado para reabrirlo.
+- Facturama SANDBOX conectado en código (2026-12-28): api.php suma
+  facturama_estado/timbrar/cancelar/descargar (sesión+CSRF, Basic auth,
+  timeout 30s, errores claros sin credenciales). Multiemisor CFDI 4.0:
+  POST /api-lite/4/cfdis con Issuer, DELETE /api-lite/cfdis/{id}?motive=02,
+  GET /api-lite/4/cfdis/{xml|pdf}/{id} con respaldo /cfdi/{fmt}/issuedLite/{id}
+  (rutas verificadas en docs oficiales facturama.mx 2026-12-28; la de PDF
+  sigue el patrón xml confirmado). Credenciales solo en config.php fuera
+  de public_html (facturama_usuario/password/modo, sandbox por defecto).
+  Sin credenciales responde «falta conectar Facturama» sin romper nada.
+  Payload: IVA incluido desglosado ($116→100+16), descuento global
+  proporcional, público general S01/616/XAXX010101000; IEPS/ISR/intereses/
+  puntos no se mandan aún (error claro si descuadran el total). Frontend:
+  tarjeta 🧪 Facturama en Ajustes, botón gigante TIMBRAR EN SANDBOX en la
+  factura (o explicación si falta conectar), guarda facturamaId/uuid/
+  modoTimbrado/estadoTimbrado/fechaTimbrado, no duplica, etiqueta
+  «SANDBOX · sin validez ante el SAT», descarga XML/PDF y cancela sandbox.
+  Avisa si el RFC emisor no es el de prueba EKU9003173C9.
+- Probado: node --check OK, gradient=0, payload simulado $116→100+16,
+  render tarjeta/bloque (falta conectar/sandbox/timbrada sin duplicar),
+  balance PHP y sin credenciales en frontend. NO probado contra Facturama
+  real: falta que Guillermo cree la cuenta dev.facturama.mx, registre el
+  CSD de prueba y ponga las claves en config.php de Hostinger; tampoco
+  hay PHP local. No subido a GitHub en esta tarea.
