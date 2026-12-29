@@ -246,6 +246,134 @@ header('X-Content-Type-Options: nosniff');
     .fondo-modal{visibility:hidden}.fondo-modal.abierto{visibility:visible}
     .exito-check .circulo,.exito-check .palomita{stroke-dashoffset:0}
   }
+
+  /* ===== Rediseño POS por tarjetas y pasos (niño de 10 años) ===== */
+  header{margin:2px 0 12px;gap:11px}
+  .logo{width:46px;height:46px;font-size:23px;border-radius:14px}
+  h1{font-size:22px}.sub{font-size:13px;margin-top:2px}
+  .badge{padding:7px 11px;font-size:12px}
+  body[data-vista="inicio"] .tabs,body[data-vista="vender"] .tabs{display:none}
+  .hero-vender{background:linear-gradient(135deg,#1d7cc4,#1764A5 55%,#0f4c7e);color:#fff;
+    border-radius:28px;box-shadow:0 16px 36px rgba(23,100,165,.30);padding:20px;
+    animation:entrar .55s cubic-bezier(.22,1,.36,1) both;position:relative;overflow:hidden}
+  .hero-vender .etiqueta{color:rgba(255,255,255,.82)}
+  .hero-vender .monto{font-size:40px;margin:4px 0 2px}
+  .hero-vender .nota{color:rgba(255,255,255,.85);font-size:14px;font-weight:700}
+  .btn-vender{margin-top:16px;width:100%;background:var(--verde);color:#fff;border-radius:22px;
+    padding:26px 18px;font-size:34px;font-weight:900;letter-spacing:.01em;
+    box-shadow:0 14px 30px rgba(30,158,106,.45);animation:latido 1.8s ease-out infinite}
+  .btn-vender:active{transform:scale(.98)}
+  .grid{margin:14px 0 6px;gap:11px}
+  .grid .card{padding:15px;border-radius:22px}
+  .grid .card .icono{font-size:27px}
+  .grid .card .num{font-size:25px}
+  .fila-titulo{margin:12px 0 10px}.fila-titulo h2{font-size:20px}
+  .buscar{padding:13px 15px;margin-bottom:9px;border-radius:15px}
+  .chips{margin:6px 0 11px;gap:8px}.chip{padding:9px 14px}
+  .lista{gap:10px;max-height:calc(100dvh - 335px);overflow-y:auto;padding:2px 2px 8px;scrollbar-width:thin}
+  #ultimasVentas{max-height:none;overflow:visible}
+  .item{padding:14px 15px;border-radius:20px}
+  .avatar{width:46px;height:46px;flex-basis:46px}
+  .importe{font-size:20px}
+
+  /* Indicador de pasos 1-2-3 */
+  .pasos{display:flex;align-items:center;gap:6px;margin:2px 0 14px}
+  .paso{display:flex;align-items:center;gap:8px;font-weight:900;color:var(--suave);font-size:15px}
+  .paso .bola{width:38px;height:38px;border-radius:50%;background:#e2e8f0;color:var(--suave);
+    display:grid;place-items:center;font-size:18px;font-weight:900;flex:0 0 38px}
+  .paso.activo{color:var(--azul)}
+  .paso.activo .bola{background:var(--azul);color:#fff;box-shadow:0 8px 18px rgba(23,100,165,.35);
+    animation:pop .4s cubic-bezier(.22,1.5,.36,1)}
+  .paso.hecho{color:var(--verde)}
+  .paso.hecho .bola{background:var(--verde);color:#fff}
+  .pasos .raya{flex:1;height:4px;border-radius:99px;background:#e2e8f0;min-width:12px}
+  .pasos .raya.hecha{background:var(--verde)}
+  @media(max-width:560px){.paso{font-size:13px;gap:5px}.paso .bola{width:32px;height:32px;flex-basis:32px;font-size:15px}}
+
+  /* Tarjetas POS grandes */
+  .pos{display:block}
+  .productos{grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:12px;
+    max-height:calc(100dvh - 385px);overflow-y:auto;padding:2px 2px 10px;scrollbar-width:thin}
+  .producto{border-radius:24px;padding:16px;position:relative;cursor:pointer;min-height:168px;
+    display:flex;flex-direction:column}
+  .producto .icono-pos{width:54px;height:54px;border-radius:18px;display:grid;place-items:center;
+    font-size:27px;font-weight:900;color:#fff;margin-bottom:9px}
+  .producto .nombre{font-size:16px;font-weight:900;line-height:1.2;margin:0}
+  .producto .precio{font-size:30px;font-weight:900;letter-spacing:-.03em;margin-top:auto;padding-top:8px}
+  .producto .meta{font-size:12px}
+  .producto .agregar{margin-top:9px;background:#eaf3fa;color:var(--azul);font-weight:900;
+    border-radius:14px;padding:12px;text-align:center;font-size:16px}
+  .producto.en-carrito{border:3px solid var(--verde);background:#f4fbf7}
+  .producto .cant-grande{position:absolute;top:12px;right:12px;background:var(--verde);color:#fff;
+    min-width:42px;height:42px;padding:0 8px;border-radius:999px;display:grid;place-items:center;
+    font-size:21px;font-weight:900;box-shadow:0 8px 18px rgba(30,158,106,.4)}
+  .producto .cantidad{margin-top:9px;justify-content:space-between;gap:8px}
+  .producto .cantidad button{width:52px;height:52px;border-radius:16px;font-size:27px}
+  .producto .cantidad .valor{font-size:25px}
+
+  /* Barra fija de cobro */
+  #sec-vender{padding-bottom:128px}
+  .barra-cobro{position:fixed;left:12px;right:12px;bottom:92px;z-index:45;
+    max-width:1060px;margin:0 auto}
+  @media(min-width:761px){.barra-cobro{bottom:16px}}
+  .barra-cobro .detalle-carrito{background:#fff;border:1px solid var(--borde);border-radius:24px;
+    box-shadow:0 18px 44px rgba(15,23,42,.20);padding:16px;margin-bottom:10px;
+    max-height:48dvh;overflow-y:auto;animation:entrar .35s cubic-bezier(.22,1,.36,1) both}
+  .barra-cobro .fila-barra{background:#fff;border:1px solid var(--borde);border-radius:26px;
+    box-shadow:0 18px 44px rgba(15,23,42,.20);padding:12px;display:flex;align-items:center;gap:12px}
+  .barra-cobro .total-barra{min-width:0;padding-left:8px}
+  .barra-cobro .total-barra .lab{color:var(--suave);font-weight:800;font-size:13px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .barra-cobro .total-barra .cifra{font-size:34px;font-weight:900;letter-spacing:-.03em;line-height:1.05}
+  .btn-cobrar{margin-left:auto;background:var(--verde);color:#fff;border-radius:20px;
+    padding:20px 26px;font-size:24px;font-weight:900;white-space:nowrap;
+    box-shadow:0 12px 26px rgba(30,158,106,.4)}
+  .btn-cobrar:disabled{background:#cbd5e1;box-shadow:none;cursor:not-allowed}
+  .btn-cobrar:active:not(:disabled){transform:scale(.97)}
+  .btn-detalle{background:#eaf3fa;color:var(--azul);border-radius:16px;padding:14px 13px;
+    font-weight:900;font-size:15px;white-space:nowrap}
+  @media(max-width:560px){
+    .barra-cobro .total-barra .cifra{font-size:27px}
+    .btn-cobrar{font-size:20px;padding:18px 17px}
+    .btn-detalle{padding:13px 10px}
+    .productos{grid-template-columns:1fr 1fr;max-height:calc(100dvh - 415px)}
+    .producto{min-height:158px;padding:14px}.producto .precio{font-size:26px}
+    .lista{max-height:calc(100dvh - 355px)}
+    .hero-vender .monto{font-size:34px}.btn-vender{font-size:29px;padding:23px 14px}
+  }
+
+  /* Tarjetas de elección grandes (cobrar / facturar) */
+  .total-gigante{text-align:center;background:var(--verde-suave);border-radius:24px;
+    padding:16px 12px;margin:4px 0 16px}
+  .total-gigante .lab{color:#146c46;font-weight:900;font-size:14px;text-transform:uppercase;letter-spacing:.06em}
+  .total-gigante .cifra{font-size:54px;font-weight:900;letter-spacing:-.04em;line-height:1.05}
+  .total-gigante .desglose{color:var(--suave);font-weight:700;font-size:14px}
+  .pregunta{font-size:19px;font-weight:900;margin:16px 0 10px}
+  .opciones{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+  .opciones.tres{grid-template-columns:repeat(3,1fr)}
+  .opcion{background:#fff;border:2.5px solid var(--borde);border-radius:22px;padding:18px 12px;
+    text-align:center;font-weight:900;font-size:17px;width:100%;
+    transition:transform .16s ease,border-color .2s ease,background-color .2s ease}
+  .opcion .ic{display:block;font-size:34px;margin-bottom:6px}
+  .opcion small{display:block;color:var(--suave);font-weight:700;font-size:13px;margin-top:3px}
+  .opcion.sel{border-color:var(--verde);background:#f0faf4;box-shadow:0 10px 24px rgba(30,158,106,.18);
+    animation:pop .32s cubic-bezier(.22,1.4,.36,1)}
+  .opcion:active{transform:scale(.96)}
+  .tarjeta-cliente{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:#fff;
+    border:2.5px solid var(--borde);border-radius:22px;padding:16px;font-weight:900;font-size:17px}
+  .tarjeta-cliente .ic{font-size:30px}
+  .tarjeta-cliente small{display:block;color:var(--suave);font-weight:700;font-size:13px}
+  .btn-mas{width:100%;background:#eef2f7;color:var(--azul);border-radius:16px;padding:15px;
+    font-weight:900;font-size:16px;margin-top:16px}
+  .mas-opciones{animation:entrar .35s cubic-bezier(.22,1,.36,1) both}
+  .btn-gigante{width:100%;background:var(--verde);color:#fff;border-radius:22px;padding:23px 16px;
+    font-size:25px;font-weight:900;margin-top:18px;box-shadow:0 14px 30px rgba(30,158,106,.4)}
+  .btn-gigante:active{transform:scale(.98)}
+  .btn-volver{width:100%;background:#fff;border:2px solid var(--borde);color:var(--texto);
+    border-radius:18px;padding:16px;font-size:17px;font-weight:900;margin-top:11px}
+  .btn-terminar{width:100%;background:#eef2f7;color:var(--azul);border-radius:22px;padding:20px 16px;
+    font-size:21px;font-weight:900;margin-top:11px}
+  .resumen-linea{text-align:center;color:var(--suave);font-weight:700;margin-top:10px;font-size:14px}
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -260,47 +388,45 @@ header('X-Content-Type-Options: nosniff');
   <header>
     <div class="logo">🧾</div>
     <div>
-      <h1>Ventas y facturación de Esteban</h1>
-      <div class="sub">Vende, cobra y factura desde la venta</div>
+      <h1>Facturación · Esteban</h1>
+      <div class="sub">Toca, cobra y factura. Así de fácil.</div>
     </div>
     <div class="badge">DEMO · AÚN NO TIMBRA ANTE EL SAT</div>
   </header>
 
-  <section class="hero">
-    <div>
+  <section class="seccion" id="sec-inicio">
+    <div class="hero-vender">
       <div class="etiqueta">Vendido este mes</div>
       <div class="monto" id="vendidoMes">$0.00</div>
       <div class="nota" id="resumenMes">Sin ventas todavía</div>
+      <button class="btn-vender" onclick="ir('vender')">🛒 VENDER</button>
     </div>
-    <button class="btn-grande" onclick="ir('vender')">＋ Nueva venta</button>
-  </section>
-
-  <div class="grid">
-    <button class="card" onclick="ir('ventas')"><div class="icono">🛒</div><div class="num" id="numVentas">0</div><div class="lab">Ventas</div></button>
-    <button class="card" onclick="ir('facturas')"><div class="icono">📄</div><div class="num" id="numFacturas">0</div><div class="lab">Facturas DEMO</div></button>
-    <button class="card" onclick="ir('cobrar')"><div class="icono">💳</div><div class="num" id="numCobrar">$0</div><div class="lab">Por cobrar</div></button>
-    <button class="card" onclick="ir('catalogos')"><div class="icono">📦</div><div class="num" id="numCatalogo">0</div><div class="lab">Productos y servicios</div></button>
-  </div>
-
-  <nav class="tabs" id="tabs"></nav>
-
-  <section class="seccion" id="sec-inicio">
+    <div class="grid">
+      <button class="card" onclick="ir('ventas')"><div class="icono">🧾</div><div class="num" id="numVentas">0</div><div class="lab">Ventas</div></button>
+      <button class="card" onclick="ir('facturas')"><div class="icono">📄</div><div class="num" id="numFacturas">0</div><div class="lab">Facturas</div></button>
+      <button class="card" onclick="ir('cobrar')"><div class="icono">💳</div><div class="num" id="numCobrar">$0</div><div class="lab">Por cobrar</div></button>
+      <button class="card" onclick="ir('catalogos')"><div class="icono">📦</div><div class="num" id="numCatalogo">0</div><div class="lab">Catálogo</div></button>
+    </div>
     <div class="fila-titulo"><h2>Últimas ventas</h2>
-      <button class="btn sec derecha" onclick="cargarEjemplo()">Cargar ejemplo</button>
+      <button class="btn sec derecha" onclick="cargarEjemplo()">🧪 Ejemplo</button>
       <button class="btn sec" onclick="ir('ventas')">Ver todas</button></div>
     <div class="lista" id="ultimasVentas"></div>
   </section>
 
+  <nav class="tabs" id="tabs"></nav>
+
   <section class="seccion" id="sec-vender">
-    <div class="fila-titulo"><h2>Nueva venta</h2><span class="detalle">Precios con IVA incluido</span></div>
-    <div class="pos">
-      <div>
-        <input class="buscar" id="buscarProducto" placeholder="🔎 Buscar por nombre, código de barras o código interno" oninput="pos.busqueda=this.value;pintarProductos()">
-        <div class="chips" id="chipsCategorias"></div>
-        <div class="productos" id="listaProductos"></div>
-      </div>
-      <aside class="panel carrito" id="panelCarrito"></aside>
+    <div class="pasos" aria-label="Paso 1 de 3">
+      <div class="paso activo"><span class="bola">1</span>¿Qué vendes?</div>
+      <div class="raya"></div>
+      <div class="paso"><span class="bola">2</span>Cobrar</div>
+      <div class="raya"></div>
+      <div class="paso"><span class="bola">3</span>Facturar</div>
     </div>
+    <input class="buscar" id="buscarProducto" placeholder="🔎 Buscar producto o servicio" oninput="pos.busqueda=this.value;pintarProductos()">
+    <div class="chips" id="chipsCategorias"></div>
+    <div class="productos" id="listaProductos"></div>
+    <div class="barra-cobro" id="panelCarrito"></div>
   </section>
 
   <section class="seccion" id="sec-ventas">
@@ -572,6 +698,7 @@ function pintarNav(){
 }
 function ir(id){
   vista=id;
+  document.body.dataset.vista=id;
   document.querySelectorAll(".seccion").forEach(s=>s.classList.remove("activa","animar"));
   const sec=document.getElementById("sec-"+id);
   sec.classList.add("activa");
@@ -597,10 +724,10 @@ function pintarResumen(){
   animarNumero(document.getElementById("numCobrar"),
     datos.ventas.filter(v=>v.estado==="credito").reduce((a,v)=>a+v.saldo,0),dinero);
   animarNumero(document.getElementById("numCatalogo"),datos.productos.length,enteroAnim);
-  const ultimas=[...datos.ventas].sort((a,b)=>b.creada-a.creada).slice(0,5);
+  const ultimas=[...datos.ventas].sort((a,b)=>b.creada-a.creada).slice(0,3);
   document.getElementById("ultimasVentas").innerHTML=ultimas.length?ultimas.map(tarjetaVenta).join(""):
     `<div class="vacio"><div class="grande">🛒</div><b>Aún no hay ventas</b>
-     Carga el ejemplo o da de alta productos en Catálogos y toca “Nueva venta”.</div>`;
+     Toca el botón verde VENDER para empezar.</div>`;
 }
 function badgesVenta(v){
   let b="";
@@ -625,6 +752,11 @@ function tarjetaVenta(v){
 function categorias(){
   return ["Todas",...new Set(datos.productos.map(p=>p.categoria).filter(Boolean))];
 }
+const COLORES_POS=["#1764A5","#1e9e6a","#f9ab00","#ea4335","#4285f4","#9334e6","#e8710a","#0097a7"];
+function colorPos(nombre){
+  let h=0;for(const ch of String(nombre))h=(h*31+ch.codePointAt(0))>>>0;
+  return COLORES_POS[h%COLORES_POS.length];
+}
 function pintarProductos(){
   document.getElementById("chipsCategorias").innerHTML=categorias().map(cat=>
     `<button class="chip ${pos.categoria===cat?"sel":""}" onclick="pos.categoria='${esc(cat).replace(/'/g,"\\'")}';pintarProductos()">${esc(cat)}</button>`).join("");
@@ -634,19 +766,24 @@ function pintarProductos(){
     (!q||(p.nombre+" "+p.codigoBarras+" "+p.codigoInterno).toLowerCase().includes(q)));
   document.getElementById("listaProductos").innerHTML=lista.length?lista.map(p=>{
     const cant=pos.items[p.id]||0;
-    return `<div class="producto ${cant?"en-carrito":""}" data-producto="${p.id}">
-      <div class="precio">${dinero(p.precio)}</div>
+    const inicial=esc(p.nombre.trim().charAt(0).toUpperCase()||"?");
+    return `<div class="producto ${cant?"en-carrito":""}" data-producto="${p.id}" role="button"
+        aria-label="Agregar ${esc(p.nombre)}" onclick="cambiarCantidad('${p.id}',1,this)">
+      ${cant?`<div class="cant-grande">${cant}</div>`:""}
+      <div class="icono-pos" style="background:${colorPos(p.nombre)}">${p.tipo==="producto"?"📦":inicial}</div>
       <div class="nombre">${esc(p.nombre)}</div>
-      <div class="meta">${p.tipo==="producto"?"📦 Producto":"🛎️ Servicio"}${p.categoria?" · "+esc(p.categoria):""}
-        ${p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined?" · Stock: "+p.stock:""}</div>
-      <div class="cantidad">
-        <button aria-label="Quitar uno" onclick="cambiarCantidad('${p.id}',-1,this)">−</button>
+      <div class="meta">${p.tipo==="producto"?"Producto":"Servicio"}${p.categoria?" · "+esc(p.categoria):""}${p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined?" · Quedan "+p.stock:""}</div>
+      <div class="precio">${dinero(p.precio)}</div>
+      <div class="meta">IVA incluido</div>
+      ${cant?`<div class="cantidad">
+        <button aria-label="Quitar uno" onclick="event.stopPropagation();cambiarCantidad('${p.id}',-1,this)">−</button>
         <div class="valor">${cant}</div>
-        <button aria-label="Agregar uno" onclick="cambiarCantidad('${p.id}',1,this)">＋</button>
-      </div></div>`;
+        <button aria-label="Agregar uno" onclick="event.stopPropagation();cambiarCantidad('${p.id}',1,this)">＋</button>
+      </div>`:`<div class="agregar">＋ Agregar</div>`}
+    </div>`;
   }).join(""):
   `<div class="vacio" style="grid-column:1/-1"><div class="grande">📦</div>
-   <b>Sin productos aquí</b>Da de alta productos y servicios en Catálogos, o carga el ejemplo.</div>`;
+   <b>Sin productos aquí</b>Da de alta productos y servicios en Catálogo, o carga el ejemplo.</div>`;
 }
 function cambiarCantidad(id,delta,origen){
   const p=productoDe(id);
@@ -669,17 +806,18 @@ function cambiarCantidad(id,delta,origen){
     }
   }
 }
+let carritoAbierto=false;
 function pintarCarrito(){
   const items=itemsCarrito();
   const t=desglose(items);
   const cliente=clienteDe(pos.clienteId);
+  const piezas=items.reduce((a,it)=>a+it.cantidad,0);
   document.getElementById("panelCarrito").innerHTML=`
-    <h3>Detalle de la venta</h3>
-    <p>Asigna el cliente y revisa el carrito.</p>
-    <button class="cliente-elegido" onclick="elegirClienteVenta()">
-      <span>👤</span><span>${cliente?esc(cliente.nombre):"Asignar cliente"}</span>
-      <span class="derecha">›</span></button>
-    ${items.length?items.map(it=>`
+    ${carritoAbierto&&items.length?`<div class="detalle-carrito">
+      <button class="cliente-elegido" onclick="elegirClienteVenta()">
+        <span>👤</span><span>${cliente?esc(cliente.nombre):"Cliente: público en general"}</span>
+        <span class="derecha">Cambiar ›</span></button>
+      ${items.map(it=>`
       <div class="linea">
         <div class="info"><b>${esc(it.nombre)}</b><span>${dinero(it.precio)} c/u · IVA incluido</span></div>
         <div class="mini-cantidad">
@@ -687,36 +825,45 @@ function pintarCarrito(){
           <button onclick="cambiarCantidad('${it.productoId}',1,this)">＋</button>
         </div>
         <div class="suma">${dinero(it.importe)}</div>
-      </div>`).join("")+
-      `<div class="totales">
-         <div class="r"><span>Subtotal (sin IVA)</span><span>${dinero(t.subtotal)}</span></div>
-         <div class="r"><span>IVA incluido</span><span>${dinero(t.iva)}</span></div>
-         <div class="r total"><span>Total</span><span id="totalCarrito">${dinero(t.total)}</span></div>
-       </div>
-       <div class="acciones">
-         <button class="btn sec" onclick="pos=nuevoPos();pintarProductos();pintarCarrito()">Vaciar</button>
-         <button class="btn verde" onclick="abrirPago()">Siguiente: cobrar →</button>
-       </div>`
-    :`<div class="vacio" style="margin-top:16px"><div class="grande">🛒</div>
-       <b>Carrito vacío</b>Toca ＋ en un producto o servicio para agregarlo.</div>`}`;
+      </div>`).join("")}
+      <div class="totales">
+        <div class="r"><span>Subtotal (sin IVA)</span><span>${dinero(t.subtotal)}</span></div>
+        <div class="r"><span>IVA incluido</span><span>${dinero(t.iva)}</span></div>
+        <div class="r total"><span>Total</span><span>${dinero(t.total)}</span></div>
+      </div>
+      <div class="acciones">
+        <button class="btn sec" onclick="pos=nuevoPos();carritoAbierto=false;pintarProductos();pintarCarrito()">🗑️ Vaciar</button>
+        <button class="btn" onclick="carritoAbierto=false;pintarCarrito()">Cerrar detalle</button>
+      </div>
+    </div>`:""}
+    <div class="fila-barra">
+      <div class="total-barra">
+        <div class="lab">${items.length?piezas+" pieza(s) · toca COBRAR":"Toca un producto para vender"}</div>
+        <div class="cifra" id="totalCarrito">${dinero(t.total)}</div>
+      </div>
+      ${items.length?`<button class="btn-detalle" onclick="carritoAbierto=!carritoAbierto;pintarCarrito()">${carritoAbierto?"Ocultar":"🧾 Detalle"}</button>`:""}
+      <button class="btn-cobrar" ${items.length?"":"disabled"} onclick="abrirPago()">COBRAR →</button>
+    </div>`;
   const totalEl=document.getElementById("totalCarrito");
   if(totalEl){totalEl.dataset.valor=ultimoTotalCarrito;animarNumero(totalEl,t.total,dinero);}
   ultimoTotalCarrito=items.length?t.total:0;
 }
 let ultimoTotalCarrito=0;
-function elegirClienteVenta(){
-  abrirModal(`<h3>Asignar cliente</h3><div class="desc">El cliente ya debe estar en el catálogo.</div>
-    <div class="lista">
-      <button class="item" onclick="pos.clienteId=null;cerrarModal();pintarCarrito()">
-        <div class="avatar">👤</div><div><div class="principal">Sin cliente asignado</div>
-        <div class="detalle">Venta de mostrador</div></div></button>
-      ${datos.clientes.map(c=>`<button class="item" onclick="pos.clienteId='${c.id}';cerrarModal();pintarCarrito()">
+function elegirClienteVenta(desde){
+  const volver=desde==="pago"?"pintarPago()":"pintarCarrito()";
+  abrirModal(`<h3>¿Quién compra?</h3><div class="desc">Toca un cliente, o deja público en general.</div>
+    <div class="lista" style="max-height:52dvh">
+      <button class="item" onclick="pos.clienteId=null;${volver}">
+        <div class="avatar">👥</div><div><div class="principal">Público en general</div>
+        <div class="detalle">Venta de mostrador</div></div>
+        <div class="importe">${pos.clienteId?"›":"✓"}</div></button>
+      ${datos.clientes.map(c=>`<button class="item" onclick="pos.clienteId='${c.id}';${volver}">
         <div class="avatar">${esc(c.nombre.trim().charAt(0).toUpperCase()||"?")}</div>
         <div><div class="principal">${esc(c.nombre)}</div><div class="detalle">${esc(c.rfc||"Sin RFC")}</div></div>
         <div class="importe">${pos.clienteId===c.id?"✓":"›"}</div></button>`).join("")}
     </div>
-    <div class="acciones"><button class="btn sec" onclick="abrirCliente(null,'venta')">＋ Cliente nuevo</button>
-    <button class="btn" onclick="cerrarModal()">Cerrar</button></div>`);
+    <div class="acciones"><button class="btn sec" onclick="abrirCliente(null,'${desde==="pago"?"pago":"venta"}')">＋ Cliente nuevo</button>
+    <button class="btn" onclick="${volver}">← Volver</button></div>`);
 }
 
 /* ===== Verificar venta y forma de pago ===== */
@@ -724,11 +871,22 @@ const FORMAS_PAGO=[
   ["Efectivo","01"],["Transferencia","03"],["Tarjeta de crédito","04"],
   ["Tarjeta de débito","28"],["Por definir","99"]
 ];
+function pasosHtml(actual){
+  const pasos=["¿Qué vendes?","Cobrar","Facturar"];
+  return `<div class="pasos" aria-label="Paso ${actual} de 3">`+pasos.map((tx,i)=>{
+    const n=i+1, clase=n<actual?"hecho":n===actual?"activo":"";
+    const bola=n<actual?"✓":n;
+    return `${i?`<div class="raya ${n<=actual?"hecha":""}"></div>`:""}
+      <div class="paso ${clase}"><span class="bola">${bola}</span>${tx}</div>`;
+  }).join("")+"</div>";
+}
+const ICONOS_PAGO={"Efectivo":"💵","Transferencia":"🏦","Tarjeta de crédito":"💳",
+  "Tarjeta de débito":"🏧","Por definir":"❓"};
 function abrirPago(){
   const items=itemsCarrito();
   if(!items.length)return;
   pago={tipo:"contado",formaPago:"Efectivo",cuentaId:datos.cuentas[0]?.id||null,
-        descuentos:0,isr:0,ieps:0,intereses:0,comision:0,recibido:"",vendedor:pos.vendedor||""};
+        descuentos:0,isr:0,ieps:0,intereses:0,comision:0,recibido:"",vendedor:pos.vendedor||"",mas:false};
   pintarPago();
 }
 function pintarPago(){
@@ -737,55 +895,69 @@ function pintarPago(){
   const cliente=clienteDe(pos.clienteId);
   const cambio=pago.formaPago==="Efectivo"&&pago.recibido!==""?
     r2(Number(pago.recibido)-t.total):null;
-  abrirModal(`<h3>Verificar venta y pago</h3>
-    <div class="desc">${cliente?esc(cliente.nombre):"Sin cliente asignado"} · precios con IVA incluido, ya desglosado abajo.</div>
-    ${items.map(it=>`<div class="linea"><div class="info"><b>${esc(it.nombre)}</b>
-      <span>${dinero(it.precio)} × ${it.cantidad}</span></div>
-      <div class="suma">${dinero(it.importe)}</div></div>`).join("")}
-    <label class="campo">Tipo de venta</label>
-    <div class="chips">
-      <button class="chip ${pago.tipo==="contado"?"sel":""}" onclick="pago.tipo='contado';pintarPago()">💵 De contado</button>
-      <button class="chip ${pago.tipo==="credito"?"sel":""}" onclick="pago.tipo='credito';pintarPago()">💳 A crédito</button>
+  const piezas=items.reduce((a,it)=>a+it.cantidad,0);
+  abrirModal(`${pasosHtml(2)}
+    <div class="total-gigante">
+      <div class="lab">Total a cobrar</div>
+      <div class="cifra" id="totalPagoGrande">${dinero(t.total)}</div>
+      <div class="desglose">${piezas} pieza(s) · Subtotal ${dinero(t.subtotal)} + IVA ${dinero(t.iva)}</div>
     </div>
-    ${pago.tipo==="credito"&&!cliente?`<div class="aviso">Para vender a crédito asigna un cliente: el saldo quedará en Cuentas por cobrar.</div>`:""}
-    <label class="campo">Forma de pago</label>
-    <div class="chips">${FORMAS_PAGO.map(([nombre])=>
-      `<button class="chip ${pago.formaPago===nombre?"sel":""}" onclick="pago.formaPago='${nombre}';pintarPago()">${nombre}</button>`).join("")}</div>
-    <label class="campo">Cuenta receptora</label>
-    <div class="chips">${datos.cuentas.length?datos.cuentas.map(c=>
-      `<button class="chip ${pago.cuentaId===c.id?"sel":""}" onclick="pago.cuentaId='${c.id}';pintarPago()">${esc(c.nombre)}</button>`).join("")
-      :`<span class="detalle">Sin cuentas en catálogo. </span><button class="chip" onclick="abrirCuenta(null,'pago')">＋ Agregar cuenta</button>`}</div>
-    <div class="dos">
-      <div><label class="campo">Vendedor (opcional)</label>
-        <input class="campo" value="${esc(pago.vendedor)}" oninput="pago.vendedor=this.value"></div>
-      <div><label class="campo">Comisión de venta</label>
-        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.comision||""}" placeholder="0.00"
-          oninput="pago.comision=Number(this.value||0)"></div>
+    <div class="pregunta">¿Cómo te pagan?</div>
+    <div class="opciones">
+      <button class="opcion ${pago.tipo==="contado"?"sel":""}" onclick="pago.tipo='contado';pintarPago()">
+        <span class="ic">💵</span>De contado<small>Paga ahorita</small></button>
+      <button class="opcion ${pago.tipo==="credito"?"sel":""}" onclick="pago.tipo='credito';pintarPago()">
+        <span class="ic">📒</span>A crédito<small>Paga después</small></button>
     </div>
-    <div class="dos">
-      <div><label class="campo">Descuentos</label>
-        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.descuentos||""}" placeholder="0.00"
-          oninput="pago.descuentos=Number(this.value||0);actualizarTotalesPago()"></div>
-      <div><label class="campo">Intereses</label>
-        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.intereses||""}" placeholder="0.00"
-          oninput="pago.intereses=Number(this.value||0);actualizarTotalesPago()"></div>
-      <div><label class="campo">ISR retenido</label>
-        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.isr||""}" placeholder="0.00"
-          oninput="pago.isr=Number(this.value||0);actualizarTotalesPago()"></div>
-      <div><label class="campo">IEPS</label>
-        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.ieps||""}" placeholder="0.00"
-          oninput="pago.ieps=Number(this.value||0);actualizarTotalesPago()"></div>
-    </div>
-    ${pago.formaPago==="Efectivo"&&pago.tipo==="contado"?`
-      <label class="campo">Calcular cambio de</label>
-      <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.recibido}" placeholder="¿Con cuánto paga?"
-        oninput="pago.recibido=this.value;actualizarTotalesPago()">`:""}
-    <div class="totales" id="totalesPago">${htmlTotalesVenta(t,cambio)}</div>
+    ${pago.tipo==="credito"&&!cliente?`<div class="aviso">Para vender a crédito toca abajo y elige un cliente: el saldo quedará en Por cobrar.</div>`:""}
+    <div class="pregunta">¿Con qué paga?</div>
+    <div class="opciones tres">${FORMAS_PAGO.map(([nombre])=>
+      `<button class="opcion ${pago.formaPago===nombre?"sel":""}" onclick="pago.formaPago='${nombre}';pintarPago()">
+        <span class="ic">${ICONOS_PAGO[nombre]||"💰"}</span>${nombre.replace("Tarjeta de ","Tarjeta ")}
+      </button>`).join("")}</div>
+    <div class="pregunta">¿Quién compra?</div>
+    <button class="tarjeta-cliente" onclick="elegirClienteVenta('pago')">
+      <span class="ic">👤</span>
+      <span>${cliente?esc(cliente.nombre):"Público en general"}
+      <small>${cliente?esc(cliente.rfc||"Sin RFC"):"Toca para elegir un cliente"}</small></span>
+      <span class="derecha">›</span></button>
+    <button class="btn-mas" onclick="pago.mas=!pago.mas;pintarPago()">${pago.mas?"▲ Ocultar opciones":"⚙️ Más opciones"}</button>
+    ${pago.mas?`<div class="mas-opciones">
+      ${items.map(it=>`<div class="linea"><div class="info"><b>${esc(it.nombre)}</b>
+        <span>${dinero(it.precio)} × ${it.cantidad}</span></div>
+        <div class="suma">${dinero(it.importe)}</div></div>`).join("")}
+      <label class="campo">Cuenta receptora</label>
+      <div class="chips">${datos.cuentas.length?datos.cuentas.map(c=>
+        `<button class="chip ${pago.cuentaId===c.id?"sel":""}" onclick="pago.cuentaId='${c.id}';pintarPago()">${esc(c.nombre)}</button>`).join("")
+        :`<span class="detalle">Sin cuentas en catálogo. </span><button class="chip" onclick="abrirCuenta(null,'pago')">＋ Agregar cuenta</button>`}</div>
+      ${pago.formaPago==="Efectivo"&&pago.tipo==="contado"?`
+        <label class="campo">¿Con cuánto paga? (para el cambio)</label>
+        <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.recibido}" placeholder="0.00"
+          oninput="pago.recibido=this.value;actualizarTotalesPago()">`:""}
+      <div class="dos">
+        <div><label class="campo">Descuentos</label>
+          <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.descuentos||""}" placeholder="0.00"
+            oninput="pago.descuentos=Number(this.value||0);actualizarTotalesPago()"></div>
+        <div><label class="campo">Intereses</label>
+          <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.intereses||""}" placeholder="0.00"
+            oninput="pago.intereses=Number(this.value||0);actualizarTotalesPago()"></div>
+        <div><label class="campo">ISR retenido</label>
+          <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.isr||""}" placeholder="0.00"
+            oninput="pago.isr=Number(this.value||0);actualizarTotalesPago()"></div>
+        <div><label class="campo">IEPS</label>
+          <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.ieps||""}" placeholder="0.00"
+            oninput="pago.ieps=Number(this.value||0);actualizarTotalesPago()"></div>
+        <div><label class="campo">Vendedor (opcional)</label>
+          <input class="campo" value="${esc(pago.vendedor)}" oninput="pago.vendedor=this.value"></div>
+        <div><label class="campo">Comisión de venta</label>
+          <input class="campo" type="number" min="0" step="0.01" inputmode="decimal" value="${pago.comision||""}" placeholder="0.00"
+            oninput="pago.comision=Number(this.value||0)"></div>
+      </div>
+      <div class="totales" id="totalesPago">${htmlTotalesVenta(t,cambio)}</div>
+    </div>`:`<div id="totalesPago" style="display:none"></div>`}
     <div id="errorPago"></div>
-    <div class="acciones">
-      <button class="btn sec" onclick="cerrarModal()">← Volver</button>
-      <button class="btn verde" onclick="realizarVenta()">✅ Realizar venta</button>
-    </div>`);
+    <button class="btn-gigante" onclick="realizarVenta()">✅ REALIZAR VENTA</button>
+    <button class="btn-volver" onclick="cerrarModal()">← Volver</button>`);
 }
 function htmlTotalesVenta(t,cambio){
   return `<div class="r"><span>Subtotal</span><span>${dinero(t.subtotal)}</span></div>
@@ -801,12 +973,15 @@ function actualizarTotalesPago(){
   const t=desglose(itemsCarrito(),pago);
   const cambio=pago.formaPago==="Efectivo"&&pago.recibido!==""?r2(Number(pago.recibido)-t.total):null;
   const el=document.getElementById("totalesPago");
-  if(!el)return;
+  if(el&&el.style.display!=="none"){
   const previo=document.getElementById("totalPago");
   const desde=previo?Number(previo.dataset.valor||t.total):t.total;
   el.innerHTML=htmlTotalesVenta(t,cambio);
   const totalEl=document.getElementById("totalPago");
   if(totalEl){totalEl.dataset.valor=desde;animarNumero(totalEl,t.total,dinero);}
+  }
+  const grande=document.getElementById("totalPagoGrande");
+  if(grande)animarNumero(grande,t.total,dinero);
 }
 function realizarVenta(){
   const items=itemsCarrito();
@@ -842,26 +1017,28 @@ function realizarVenta(){
   });
   datos.ventas.push(venta);
   guardar();
-  pos=nuevoPos();pago=null;
+  pos=nuevoPos();pago=null;carritoAbierto=false;
   pintarTodo();
   abrirEticket(venta.id,true);
   setTimeout(()=>confeti(1),140);
 }
 function abrirEticket(ventaId,recien){
   const v=ventaDe(ventaId);
-  abrirModal(`<div class="centrado">
-    ${recien?htmlCheck()+"<h3>¡Venta realizada!</h3>":"<h3>E-Ticket</h3>"}
-    <div class="desc">Ofrece un servicio más eficiente a tu cliente.<br>
-    Que escanee el QR para obtener su comprobante.</div>
+  abrirModal(`${recien?pasosHtml(3):""}<div class="centrado">
+    ${recien?htmlCheck()+"<h3>¡Venta realizada! 🎉</h3>":"<h3>E-Ticket</h3>"}
+    <div class="desc">Que tu cliente escanee el QR para su comprobante.</div>
     <div class="ticket">
     ${qrDemo("ETICKET-DEMO-"+v.eticket+"-"+v.folio+"-"+v.total)}
-    <div class="principal">${esc(v.folio)} · ${dinero(v.total)}</div>
-    <div class="detalle">${esc(v.clienteNombre||"Sin cliente")} · ${esc(v.fecha)} · QR de demostración</div>
+    <div class="principal" style="font-size:24px">${esc(v.folio)} · ${dinero(v.total)}</div>
+    <div class="detalle">${esc(v.clienteNombre||"Público en general")} · ${esc(v.fecha)} · QR de demostración</div>
     </div>
     </div>
-    <div class="acciones no-imprimir">
-      <button class="btn verde" onclick="abrirFacturar('${v.id}')">📄 Facturar</button>
-      <button class="btn sec" onclick="cerrarModal();ir('ventas')">Cerrar</button>
+    <div class="no-imprimir">
+      ${v.estado!=="cancelada"&&!v.facturada?
+        `<button class="btn-gigante" onclick="abrirFacturar('${v.id}')">🧾 FACTURAR</button>`:""}
+      ${v.facturada&&v.facturaId?
+        `<button class="btn-gigante" onclick="verFactura('${v.facturaId}')">🧾 VER FACTURA</button>`:""}
+      <button class="btn-terminar" onclick="cerrarModal();ir('${recien?"inicio":"ventas"}')">TERMINAR</button>
     </div>`);
 }
 
@@ -991,8 +1168,9 @@ let facturarEstado=null;
 function abrirFacturar(ventaId){
   const v=ventaDe(ventaId);
   const c=clienteDe(v.clienteId)||{};
+  const datosCompletos=!!(c.rfc&&c.correo&&c.cp);
   facturarEstado={
-    ventaId,publico:false,tipoReceptor:"Nacional",demo:true,
+    ventaId,publico:!datosCompletos,tipoReceptor:"Nacional",demo:true,mas:false,
     razonSocial:c.nombre||v.clienteNombre||"",rfc:c.rfc||"",email:c.correo||"",
     cp:c.cp||"",uso:c.uso||"G03",regimen:c.regimen||"612",
     estado:"",municipio:"",localidad:"",colonia:"",calle:"",numExt:"",numInt:"",
@@ -1008,53 +1186,61 @@ function campoFacturar(etiqueta,clave,extra){
 function pintarFacturar(){
   const v=ventaDe(facturarEstado.ventaId);
   const f=facturarEstado;
-  abrirModal(`<h3>Facturar venta ${esc(v.folio)}</h3>
-    <div class="desc">Total ${dinero(v.total)} · Rectifica los datos fiscales del cliente antes de facturar.</div>
-    <div class="chips">
-      <button class="chip ${f.demo?"sel":""}" onclick="facturarEstado.demo=!facturarEstado.demo;pintarFacturar()">
-        ${f.demo?"☑":"☐"} Generar factura demo</button>
+  abrirModal(`${pasosHtml(3)}
+    <div class="total-gigante">
+      <div class="lab">Factura de la venta ${esc(v.folio)}</div>
+      <div class="cifra">${dinero(v.total)}</div>
+      <div class="desglose">Subtotal ${dinero(v.subtotal)} + IVA ${dinero(v.iva)} · DEMO, aún no timbra</div>
     </div>
-    ${f.demo?"":`<div class="aviso">El timbrado real aún no está conectado (falta PAC, datos fiscales del emisor y CSD). Se generará como DEMO de todas formas.</div>`}
-    <label class="campo">A quién se factura</label>
-    <div class="chips">
-      <button class="chip ${!f.publico?"sel":""}" onclick="facturarEstado.publico=false;pintarFacturar()">Cliente</button>
-      <button class="chip ${f.publico?"sel":""}" onclick="facturarEstado.publico=true;pintarFacturar()">Público en general</button>
+    <div class="pregunta">¿A quién se factura?</div>
+    <div class="opciones">
+      <button class="opcion ${f.publico?"sel":""}" onclick="facturarEstado.publico=true;pintarFacturar()">
+        <span class="ic">👥</span>Público en general<small>Sin llenar nada</small></button>
+      <button class="opcion ${!f.publico?"sel":""}" onclick="facturarEstado.publico=false;pintarFacturar()">
+        <span class="ic">👤</span>Cliente con datos<small>Con su RFC</small></button>
     </div>
-    <label class="campo">Tipo de receptor</label>
-    <div class="chips">
-      ${["Nacional","Extranjero"].map(t=>`<button class="chip ${f.tipoReceptor===t?"sel":""}"
-        onclick="facturarEstado.tipoReceptor='${t}';pintarFacturar()">${t}</button>`).join("")}
-    </div>
-    ${f.publico?`<div class="ok">Se facturará a PÚBLICO EN GENERAL (RFC genérico, uso S01).</div>`:`
+    ${f.publico?`<div class="ok">Listo: se factura a PÚBLICO EN GENERAL. Solo toca el botón verde. 👇</div>`:`
+    ${campoFacturar("Nombre o razón social *","razonSocial")}
     <div class="dos">
-      <div>${campoFacturar("Razón social *","razonSocial")}</div>
-      <div>${campoFacturar("RFC / registro tributario *","rfc",'style="text-transform:uppercase"')}</div>
-      <div>${campoFacturar("Email *","email",'inputmode="email"')}</div>
+      <div>${campoFacturar("RFC *","rfc",'style="text-transform:uppercase"')}</div>
       <div>${campoFacturar("Código postal *","cp",'inputmode="numeric" maxlength="5"')}</div>
     </div>
-    <label class="campo">Uso de CFDI</label>
-    <div class="chips">${USOS_CFDI.map(([clave,nombre])=>
-      `<button class="chip ${f.uso===clave?"sel":""}" onclick="facturarEstado.uso='${clave}';pintarFacturar()">${clave} · ${nombre}</button>`).join("")}</div>
-    <label class="campo">Régimen fiscal</label>
-    <div class="chips">${REGIMENES.map(([clave,nombre])=>
-      `<button class="chip ${f.regimen===clave?"sel":""}" onclick="facturarEstado.regimen='${clave}';pintarFacturar()">${clave} · ${nombre}</button>`).join("")}</div>
-    <label class="campo">Dirección (opcional)</label>
-    <div class="dos">
-      <div>${campoFacturar("Estado","estado")}</div>
-      <div>${campoFacturar("Municipio","municipio")}</div>
-      <div>${campoFacturar("Localidad","localidad")}</div>
-      <div>${campoFacturar("Colonia","colonia")}</div>
-      <div>${campoFacturar("Calle","calle")}</div>
-      <div>${campoFacturar("# Exterior","numExt")}</div>
-      <div>${campoFacturar("# Interior","numInt")}</div>
-    </div>`}
-    ${campoFacturar("Notas (opcional)","notas")}
-    ${campoFacturar("Folio fiscal sustituido (opcional)","folioSustituido")}
+    ${campoFacturar("Correo *","email",'inputmode="email"')}`}
+    <button class="btn-mas" onclick="facturarEstado.mas=!facturarEstado.mas;pintarFacturar()">${f.mas?"▲ Ocultar datos":"⚙️ Más datos"}</button>
+    ${f.mas?`<div class="mas-opciones">
+      <div class="chips" style="margin-top:12px">
+        <button class="chip ${f.demo?"sel":""}" onclick="facturarEstado.demo=!facturarEstado.demo;pintarFacturar()">
+          ${f.demo?"☑":"☐"} Generar factura demo</button>
+      </div>
+      ${f.demo?"":`<div class="aviso">El timbrado real aún no está conectado (falta PAC, datos fiscales del emisor y CSD). Se generará como DEMO de todas formas.</div>`}
+      <label class="campo">Tipo de receptor</label>
+      <div class="chips">
+        ${["Nacional","Extranjero"].map(t=>`<button class="chip ${f.tipoReceptor===t?"sel":""}"
+          onclick="facturarEstado.tipoReceptor='${t}';pintarFacturar()">${t}</button>`).join("")}
+      </div>
+      ${f.publico?campoFacturar("Código postal (opcional)","cp",'inputmode="numeric" maxlength="5"'):`
+      <label class="campo">Uso de CFDI</label>
+      <div class="chips">${USOS_CFDI.map(([clave,nombre])=>
+        `<button class="chip ${f.uso===clave?"sel":""}" onclick="facturarEstado.uso='${clave}';pintarFacturar()">${clave} · ${nombre}</button>`).join("")}</div>
+      <label class="campo">Régimen fiscal</label>
+      <div class="chips">${REGIMENES.map(([clave,nombre])=>
+        `<button class="chip ${f.regimen===clave?"sel":""}" onclick="facturarEstado.regimen='${clave}';pintarFacturar()">${clave} · ${nombre}</button>`).join("")}</div>
+      <label class="campo">Dirección (opcional)</label>
+      <div class="dos">
+        <div>${campoFacturar("Estado","estado")}</div>
+        <div>${campoFacturar("Municipio","municipio")}</div>
+        <div>${campoFacturar("Localidad","localidad")}</div>
+        <div>${campoFacturar("Colonia","colonia")}</div>
+        <div>${campoFacturar("Calle","calle")}</div>
+        <div>${campoFacturar("# Exterior","numExt")}</div>
+        <div>${campoFacturar("# Interior","numInt")}</div>
+      </div>`}
+      ${campoFacturar("Notas (opcional)","notas")}
+      ${campoFacturar("Folio fiscal sustituido (opcional)","folioSustituido")}
+    </div>`:""}
     <div id="errorFacturar"></div>
-    <div class="acciones">
-      <button class="btn sec" onclick="cerrarModal();ir('ventas')">Omitir</button>
-      <button class="btn verde" onclick="generarFactura()">📄 Facturar (DEMO)</button>
-    </div>`);
+    <button class="btn-gigante" onclick="generarFactura()">🧾 GENERAR FACTURA</button>
+    <button class="btn-volver" onclick="cerrarModal();ir('ventas')">Omitir por ahora</button>`);
 }
 function generarFactura(){
   const v=ventaDe(facturarEstado.ventaId);
@@ -1322,9 +1508,10 @@ function guardarCliente(id,volverA){
     regimen:formEstado.regimen||"612",uso:formEstado.uso||"G03"};
   if(id)Object.assign(clienteDe(id),d);
   else{const nuevo={id:uid(),...d};datos.clientes.push(nuevo);
-       if(volverA==="venta")pos.clienteId=nuevo.id;}
-  guardar();cerrarModal();pintarTodo();
-  if(volverA==="venta")pintarCarrito();
+       if(volverA==="venta"||volverA==="pago")pos.clienteId=nuevo.id;}
+  guardar();pintarTodo();
+  if(volverA==="pago"&&pago)pintarPago();
+  else{cerrarModal();if(volverA==="venta")pintarCarrito();}
 }
 function borrarCliente(id){
   if(datos.ventas.some(v=>v.clienteId===id&&v.estado!=="cancelada")){

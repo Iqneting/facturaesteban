@@ -81,3 +81,54 @@ Probado: `node --check` OK y flujo completo en Node con DOM simulado
 e-ticket → factura DEMO, modal abre/cierra); sin
 `alert()`/`confirm()`/`<select>`; referencias DOM/onclick completas.
 No probado: PHP en servidor ni navegador real (sigue DEMO, sin timbrar).
+
+## 2026-12-28 · Rediseño POS por tarjetas y pasos
+Guillermo pidió: «hazlo mas facil de usar muy visual y sin tanto scroll
+innecesario, mas tipo pos por tarjetas por pasos muy muy visual, que un
+niño de 10 años pueda facturar». Se rediseñó solo la experiencia en
+`index.php`; datos `localStorage`, funciones y compatibilidad intactos
+(mismas funciones + `pasosHtml` y `colorPos` nuevas).
+- **Inicio compacto**: tarjeta azul con vendido del mes y botón GIGANTE
+  verde «🛒 VENDER»; debajo 4 tarjetas chicas (Ventas, Facturas, Por
+  cobrar, Catálogo) y últimas 3 ventas. Sin tabs en Inicio/Vender.
+- **Asistente 1-2-3** con bolas grandes: 1 ¿Qué vendes? → 2 Cobrar →
+  3 Facturar, en Vender, modal de cobro, e-ticket y facturar.
+- **Paso 1 POS**: productos/servicios como tarjetas grandes (icono 📦 o
+  inicial con color, nombre, precio enorme, «IVA incluido» chiquito).
+  Tocar la tarjeta suma 1; en carrito muestra cantidad grande en círculo
+  verde y botones −/+ de 52px. Buscador y categorías compactos. Barra
+  inferior FIJA siempre visible con total enorme, botón «🧾 Detalle»
+  (despliega cliente, líneas, desglose y vaciar sin empujar la pantalla)
+  y botón gigante «COBRAR →» deshabilitado con carrito vacío. La rejilla
+  de productos scrollea sola, no la página.
+- **Paso 2 Cobrar**: total gigante con desglose; tarjetas grandes con
+  icono para Contado/Crédito y forma de pago (💵🏦💳🏧❓); cliente como
+  tarjeta simple (Público en general por defecto, tocar para elegir o
+  crear, y regresa a Cobrar). Cuenta receptora, cambio, descuento, ISR,
+  IEPS, intereses, vendedor, comisión y detalle de totales escondidos
+  tras «⚙️ Más opciones». Botón gigante «✅ REALIZAR VENTA» y
+  «← Volver» claro.
+- **E-ticket**: éxito con confeti y QR, dos botones gigantes
+  «🧾 FACTURAR» y «TERMINAR» (vuelve a Inicio; «VER FACTURA» si ya
+  estaba facturada).
+- **Paso 3 Facturar**: dos tarjetas grandes, «👥 Público en general»
+  preseleccionada (sin llenar nada, un toque a «🧾 GENERAR FACTURA») vs
+  «👤 Cliente con datos»; si el cliente de la venta ya tiene RFC+correo+CP
+  completos, se preselecciona cliente. En modo cliente solo se ven los 4
+  campos indispensables; uso CFDI, régimen, dirección, notas, folio
+  sustituido, tipo de receptor y toggle demo van en «⚙️ Más datos».
+- **Listas** (Ventas/Facturas/Por cobrar/Catálogo): encabezados y filas
+  compactos; la lista scrollea sola con altura máxima según viewport.
+- Estilo IQneting intacto (azul #1764A5, verde, Manrope, tarjetas
+  redondeadas, confeti/animaciones, `prefers-reduced-motion`, fecha
+  America/Mexico_City). Sin controles nativos nuevos.
+- Probado: `node --check` OK; flujo en Node con DOM simulado OK
+  (ejemplo → 2 × $116 = $232, subtotal $200, IVA $32 → venta V-0001 →
+  e-ticket con 2 botones → público preseleccionado → factura F-0001 PUE
+  RFC genérico; crédito → saldo → abono → liquidada; cliente con datos
+  completos preseleccionado y segunda factura; persistencia
+  localStorage). Sin `alert()`/`confirm()`/`<select>`; todos los
+  `onclick` apuntan a funciones existentes; ids sin duplicar.
+- No probado: navegador real ni PHP en servidor. Sigue DEMO sin timbrar.
+  Pendiente: subir a GitHub (lo hace el agente principal con aprobación)
+  y verificar en vivo en factura.iqnetinglab.site.
