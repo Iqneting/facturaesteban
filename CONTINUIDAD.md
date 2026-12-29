@@ -463,3 +463,10 @@ fuera de `public_html` creándose en paralelo, formato
   cliente con RFC), favoritos/más vendidos primero, buscar+Enter agrega
   el primero y escáner agrega y suma solo. Pruebas: node --check OK,
   gradient=0, onclick completos. No subido a GitHub.
+- 2026-12-28: Ventas sin revoltijo: resumen Hoy/Este mes en una tarjeta
+  compacta, buscador y una sola fila de chips (Todas · Hoy · Pagadas ·
+  A crédito · Sin facturar · ⚙️ Filtros con contador); semana/mes,
+  facturadas/canceladas y sucursal en modal de filtros con
+  Aplicar/Limpiar. Mismo criterio en Facturas (sucursal tras Filtros);
+  Catálogo ya era una fila. Pruebas: node --check OK, gradient=0,
+  onclick completos. No subido a GitHub.

@@ -78,6 +78,21 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   .buscar{width:100%;border:1px solid var(--borde);background:#fff;border-radius:16px;padding:15px 16px;font-size:16px;outline:none;margin-bottom:12px}
   .buscar:focus{border-color:var(--azul);box-shadow:0 0 0 4px rgba(23,100,165,.12)}
   .chips{display:flex;flex-wrap:wrap;gap:9px;margin:8px 0 14px}
+  .btn.discreto{background:transparent;border-color:transparent;color:var(--suave);
+    min-height:44px;padding:8px 10px;font-size:14px}
+  .btn.discreto:hover{color:var(--azul)}
+  .resumen-compacto{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#fff;
+    border:1px solid var(--borde);border-radius:18px;box-shadow:var(--sombra);
+    padding:12px 18px;margin:0 0 12px}
+  .resumen-compacto .dato{display:flex;align-items:baseline;gap:8px}
+  .resumen-compacto .etiqueta{color:var(--suave);font-weight:800;font-size:14px}
+  .resumen-compacto .monto{font-size:22px;font-weight:900;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .resumen-compacto .conteo{color:var(--suave);font-size:13px;font-weight:700}
+  .resumen-compacto .separador{width:1px;align-self:stretch;background:var(--borde)}
+  .chip .contador{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;
+    margin-left:6px;border-radius:999px;background:var(--azul);color:#fff;font-size:12px;font-weight:900}
+  .chip.sel .contador{background:#fff;color:var(--azul)}
+  .grupo-filtro{font-weight:900;margin:16px 0 2px}
   .chip{background:#fff;border:1.5px solid var(--borde);border-radius:999px;padding:10px 15px;font-weight:800}
   .chip.sel{background:var(--azul);border-color:var(--azul);color:#fff}
   .lista{display:grid;gap:12px}
@@ -1141,13 +1156,11 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
 
   <section class="seccion" id="sec-ventas">
     <div class="fila-titulo"><h2>🧾 Ventas realizadas</h2>
-      <button class="btn sec derecha" onclick="ir('devoluciones')">↩️ Devoluciones</button>
+      <button class="btn discreto derecha" onclick="ir('devoluciones')">↩️ Devoluciones</button>
       <button class="btn" onclick="ir('vender')">＋ Nueva venta</button></div>
-    <div class="resumen-sucursales" id="resumenVentas"></div>
+    <div class="resumen-compacto" id="resumenVentas"></div>
     <input class="buscar" id="buscarVenta" placeholder="🔎 Buscar folio, cliente, vendedor o sucursal" oninput="pintarVentas()">
-    <div class="chips" id="filtrosVentaFecha"></div>
     <div class="chips" id="filtrosVenta"></div>
-    <div class="chips" id="filtrosVentaSucursal"></div>
     <div class="lista" id="listaVentas"></div>
   </section>
 
@@ -1156,7 +1169,6 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
       <button class="btn sec derecha" onclick="abrirFacturaGlobal()">👥 Factura global</button></div>
     <input class="buscar" id="buscarFactura" placeholder="🔎 Buscar folio, cliente o RFC" oninput="pintarFacturas()">
     <div class="chips" id="filtrosFactura"></div>
-    <div class="chips" id="filtrosFacturaSucursal"></div>
     <div class="lista" id="listaFacturas"></div>
   </section>
 
@@ -2055,24 +2067,38 @@ function abrirEticket(ventaId,recien){
 }
 
 /* ===== Ventas realizadas ===== */
+function filtrosExtraVenta(){
+  return (["semana","mes"].includes(filtroFechaVenta)?1:0)
+    +(["facturada","cancelada"].includes(filtroVenta)?1:0)
+    +(filtroVentaSucursal!=="todas"?1:0);
+}
 function pintarVentas(){
-  const filtros=[["todas","Todas"],["pagada","✅ Pagadas"],["credito","💳 A crédito"],
-                 ["facturada","📄 Facturadas"],["sinfacturar","✏️ Sin facturar"],["cancelada","🚫 Canceladas"]];
-  document.getElementById("filtrosVentaFecha").innerHTML=
-    [["todo","♾️ Todas las fechas"],["hoy","📅 Hoy"],["semana","🗓️ Semana"],["mes","📆 Este mes"]]
-    .map(([id,tx])=>`<button class="chip ${filtroFechaVenta===id?"sel":""}"
-      onclick="filtroFechaVenta='${id}';pintarVentas()">${tx}</button>`).join("");
-  document.getElementById("filtrosVenta").innerHTML=filtros.map(([id,tx])=>
-    `<button class="chip ${filtroVenta===id?"sel":""}" onclick="filtroVenta='${id}';pintarVentas()">${tx}</button>`).join("");
-  document.getElementById("filtrosVentaSucursal").innerHTML=
-    `<button class="chip ${filtroVentaSucursal==="todas"?"sel":""}" onclick="filtroVentaSucursal='todas';pintarVentas()">🏪 Todas las sucursales</button>`+
-    datos.sucursales.map(su=>`<button class="chip ${filtroVentaSucursal===su.id?"sel":""}"
-      onclick="filtroVentaSucursal='${su.id}';pintarVentas()">${esc(su.emoji||"🏪")} ${esc(su.nombre)}</button>`).join("");
+  const extra=filtrosExtraVenta();
+  const principales=[
+    ["todas","Todas",filtroVenta==="todas"&&filtroFechaVenta==="todo",
+      "filtroVenta='todas';filtroFechaVenta='todo';pintarVentas()"],
+    ["hoy","📅 Hoy",filtroFechaVenta==="hoy",
+      `filtroFechaVenta=filtroFechaVenta==='hoy'?'todo':'hoy';pintarVentas()`],
+    ["pagada","✅ Pagadas",filtroVenta==="pagada",
+      "filtroVenta=filtroVenta==='pagada'?'todas':'pagada';pintarVentas()"],
+    ["credito","💳 A crédito",filtroVenta==="credito",
+      "filtroVenta=filtroVenta==='credito'?'todas':'credito';pintarVentas()"],
+    ["sinfacturar","✏️ Sin facturar",filtroVenta==="sinfacturar",
+      "filtroVenta=filtroVenta==='sinfacturar'?'todas':'sinfacturar';pintarVentas()"]];
+  document.getElementById("filtrosVenta").innerHTML=principales.map(([id,tx,sel,accion])=>
+    `<button class="chip ${sel?"sel":""}" onclick="${accion}">${tx}</button>`).join("")
+    +`<button class="chip ${extra?"sel":""}" onclick="abrirFiltrosVentas()">⚙️ Filtros${
+      extra?`<span class="contador">${extra}</span>`:""}</button>`;
   const rv=document.getElementById("resumenVentas");
   if(rv){const hoyVentas=datos.ventas.filter(v=>v.estado!=="cancelada"&&v.fecha===hoy());
     const mesVentas=datos.ventas.filter(v=>v.estado!=="cancelada"&&v.fecha.startsWith(hoy().slice(0,7)));
-    rv.innerHTML=`<div class="mini-sucursal"><div>📅 Hoy</div><div class="monto-suc">${dinero(hoyVentas.reduce((a,v)=>a+v.total,0))}</div><div class="detalle">${hoyVentas.length} venta(s)</div></div>
-    <div class="mini-sucursal"><div>🗓️ Este mes</div><div class="monto-suc">${dinero(mesVentas.reduce((a,v)=>a+v.total,0))}</div><div class="detalle">${mesVentas.length} venta(s)</div></div>`;}
+    rv.innerHTML=`<div class="dato"><span class="etiqueta">📅 Hoy</span>
+      <span class="monto">${dinero(hoyVentas.reduce((a,v)=>a+v.total,0))}</span>
+      <span class="conteo">${hoyVentas.length} venta(s)</span></div>
+      <div class="separador"></div>
+      <div class="dato"><span class="etiqueta">🗓️ Este mes</span>
+      <span class="monto">${dinero(mesVentas.reduce((a,v)=>a+v.total,0))}</span>
+      <span class="conteo">${mesVentas.length} venta(s)</span></div>`;}
   const q=(document.getElementById("buscarVenta").value||"").toLowerCase();
   const lista=datos.ventas.filter(v=>{
       if(filtroVenta==="todas")return true;
@@ -2086,6 +2112,41 @@ function pintarVentas(){
     .sort((a,b)=>b.creada-a.creada);
   document.getElementById("listaVentas").innerHTML=lista.length?lista.map(tarjetaVenta).join(""):
     `<div class="vacio"><div class="grande">🧾</div><b>Sin ventas aquí</b>Prueba otro filtro o haz una venta nueva.</div>`;
+}
+let borradorFiltrosVenta=null;
+function abrirFiltrosVentas(){
+  borradorFiltrosVenta={fecha:filtroFechaVenta,estado:filtroVenta,sucursal:filtroVentaSucursal};
+  pintarFiltrosVentas();
+}
+function pintarFiltrosVentas(){
+  const b=borradorFiltrosVenta;if(!b)return;
+  const chips=(opciones,actual,accion)=>`<div class="chips">`+opciones.map(([id,tx])=>
+    `<button class="chip ${actual===id?"sel":""}" onclick="${accion}('${id}')">${tx}</button>`).join("")+`</div>`;
+  abrirModal(`<h3>⚙️ Filtros de ventas</h3>
+    <div class="grupo-filtro">📅 Fecha</div>
+    ${chips([["todo","♾️ Todas"],["hoy","Hoy"],["semana","🗓️ Semana"],["mes","📆 Este mes"]],b.fecha,"borradorFechaVenta")}
+    <div class="grupo-filtro">🧾 Estado</div>
+    ${chips([["todas","Todas"],["pagada","✅ Pagadas"],["credito","💳 A crédito"],
+             ["facturada","📄 Facturadas"],["sinfacturar","✏️ Sin facturar"],["cancelada","🚫 Canceladas"]],b.estado,"borradorEstadoVenta")}
+    <div class="grupo-filtro">🏪 Sucursal</div>
+    ${chips([["todas","Todas las sucursales"],
+             ...datos.sucursales.map(su=>[su.id,esc(su.emoji||"🏪")+" "+esc(su.nombre)])],b.sucursal,"borradorSucursalVenta")}
+    <div class="acciones">
+      <button class="btn sec" onclick="limpiarFiltrosVentas()">Limpiar</button>
+      <button class="btn verde" onclick="aplicarFiltrosVentas()">Aplicar</button>
+    </div>`);
+}
+function borradorFechaVenta(id){borradorFiltrosVenta.fecha=id;pintarFiltrosVentas();}
+function borradorEstadoVenta(id){borradorFiltrosVenta.estado=id;pintarFiltrosVentas();}
+function borradorSucursalVenta(id){borradorFiltrosVenta.sucursal=id;pintarFiltrosVentas();}
+function limpiarFiltrosVentas(){
+  borradorFiltrosVenta={fecha:"todo",estado:"todas",sucursal:"todas"};
+  pintarFiltrosVentas();
+}
+function aplicarFiltrosVentas(){
+  const b=borradorFiltrosVenta;if(!b)return;
+  filtroFechaVenta=b.fecha;filtroVenta=b.estado;filtroVentaSucursal=b.sucursal;
+  borradorFiltrosVenta=null;cerrarModal();pintarVentas();
 }
 function verVenta(id){
   const v=ventaDe(id);if(!v)return;
@@ -2431,12 +2492,11 @@ function generarFactura(){
 }
 function pintarFacturas(){
   const filtros=[["todas","Todas"],["timbrada","📄 Facturas"],["cancelada","🚫 Canceladas"]];
+  const extraFactura=filtroFacturaSucursal!=="todas"?1:0;
   document.getElementById("filtrosFactura").innerHTML=filtros.map(([id,tx])=>
-    `<button class="chip ${filtroFactura===id?"sel":""}" onclick="filtroFactura='${id}';pintarFacturas()">${tx}</button>`).join("");
-  document.getElementById("filtrosFacturaSucursal").innerHTML=
-    `<button class="chip ${filtroFacturaSucursal==="todas"?"sel":""}" onclick="filtroFacturaSucursal='todas';pintarFacturas()">🏪 Todas las sucursales</button>`+
-    datos.sucursales.map(su=>`<button class="chip ${filtroFacturaSucursal===su.id?"sel":""}"
-      onclick="filtroFacturaSucursal='${su.id}';pintarFacturas()">${esc(su.emoji||"🏪")} ${esc(su.nombre)}</button>`).join("");
+    `<button class="chip ${filtroFactura===id?"sel":""}" onclick="filtroFactura='${id}';pintarFacturas()">${tx}</button>`).join("")
+    +`<button class="chip ${extraFactura?"sel":""}" onclick="abrirFiltrosFacturas()">⚙️ Filtros${
+      extraFactura?`<span class="contador">${extraFactura}</span>`:""}</button>`;
   const q=(document.getElementById("buscarFactura").value||"").toLowerCase();
   const lista=datos.facturas
     .filter(f=>filtroFactura==="todas"||f.estado===filtroFactura)
@@ -2452,6 +2512,29 @@ function pintarFacturas(){
       <div class="importe">${dinero(f.total)}</div></button>`).join(""):
     `<div class="vacio"><div class="grande">📄</div><b>Sin facturas aquí</b>
      Las facturas nacen desde una venta: vende y toca Facturar.</div>`;
+}
+let borradorSucursalFactura=null;
+function abrirFiltrosFacturas(){
+  borradorSucursalFactura=filtroFacturaSucursal;
+  pintarFiltrosFacturas();
+}
+function pintarFiltrosFacturas(){
+  abrirModal(`<h3>⚙️ Filtros de facturas</h3>
+    <div class="grupo-filtro">🏪 Sucursal</div>
+    <div class="chips">
+      <button class="chip ${borradorSucursalFactura==="todas"?"sel":""}"
+        onclick="borradorSucursalFactura='todas';pintarFiltrosFacturas()">Todas las sucursales</button>
+      ${datos.sucursales.map(su=>`<button class="chip ${borradorSucursalFactura===su.id?"sel":""}"
+        onclick="borradorSucursalFactura='${su.id}';pintarFiltrosFacturas()">${esc(su.emoji||"🏪")} ${esc(su.nombre)}</button>`).join("")}
+    </div>
+    <div class="acciones">
+      <button class="btn sec" onclick="borradorSucursalFactura='todas';pintarFiltrosFacturas()">Limpiar</button>
+      <button class="btn verde" onclick="aplicarFiltrosFacturas()">Aplicar</button>
+    </div>`);
+}
+function aplicarFiltrosFacturas(){
+  filtroFacturaSucursal=borradorSucursalFactura||"todas";
+  borradorSucursalFactura=null;cerrarModal();pintarFacturas();
 }
 function verFactura(id,recien){
   const f=facturaDe(id);if(!f)return;
