@@ -25,6 +25,24 @@ CREATE TABLE usuarios (
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
+-- Verificación en 2 pasos (TOTP) opcional para administradores.
+-- El secreto va cifrado (AES-256-GCM) y solo vive en el servidor.
+CREATE TABLE usuarios_2fa (
+  usuario_id BIGINT UNSIGNED PRIMARY KEY,
+  secreto_cifrado TEXT NOT NULL,
+  activo TINYINT(1) NOT NULL DEFAULT 1,
+  ultimo_paso BIGINT NOT NULL DEFAULT 0,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE codigos_respaldo_2fa (
+  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  usuario_id BIGINT UNSIGNED NOT NULL,
+  codigo_hash CHAR(64) NOT NULL,
+  usado_en TIMESTAMP NULL,
+  INDEX idx_codigos_usuario (usuario_id, usado_en)
+) ENGINE=InnoDB;
+
 CREATE TABLE clientes (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   nombre VARCHAR(190) NOT NULL,

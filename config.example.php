@@ -16,4 +16,8 @@ return [
     'facturama_usuario' => '',
     'facturama_password' => '',
     'facturama_modo' => 'sandbox',
+    // Opcional: llave para cifrar el secreto de verificación en 2 pasos.
+    // Si va vacía, se deriva de la contraseña de la base. Si la pones,
+    // no la cambies después o habrá que reactivar el 2 pasos.
+    'clave_cifrado' => '',
 ];

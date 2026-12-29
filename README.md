@@ -119,7 +119,34 @@ Esteban, cambiando `facturama_modo` a `'produccion'` en config.php.
   pantalla; cancelar es solo admin. En la interfaz se dice «modo prueba»
   y «Timbrado», sin etiquetas técnicas; nunca se afirma timbrado ante el
   SAT si es prueba.
-- **Pendiente honesto:** pasar el repo a privado, 2FA, CSP con nonces
+- **Verificación en 2 pasos (opcional, administradores):** TOTP
+  compatible con Google Authenticator/Authy (SHA-1, 30 s, 6 dígitos),
+  activable en ⚙️ Ajustes → 🔐 Verificación en 2 pasos con QR real o
+  clave manual, confirmando contraseña + código. Al entrar pide el
+  código (o un código de respaldo de un solo uso; se entregan 8 al
+  activar y se pueden regenerar). El secreto vive solo en el servidor,
+  cifrado con AES-256-GCM con llave derivada de `config.php` (fuera de
+  `public_html`; opcional `clave_cifrado` propia en config): nunca en
+  el estado sincronizado ni en el navegador. Anti-repetición de código,
+  bloqueo progresivo también para el código, sesión regenerada tras
+  verificar y auditoría de activación/desactivación/intentos. Si un
+  administrador pierde su teléfono, otro administrador puede quitarle
+  el 2 pasos desde 👥 Usuarios (nunca el propio sin código). Si no se
+  activa, el login es igual que antes.
+- **Costo oculto al cajero también en el payload:** el servidor quita
+  `costo`/`precioMayoreo` de productos y el costo snapshot de
+  ventas/facturas/cotizaciones/devoluciones/apartados en todo lo que
+  entrega al cajero (`datos` y `entidad`), así no llega ni a su
+  navegador ni a su `localStorage`. Cuando el cajero guarda, el
+  servidor restaura los costos desde lo guardado y rellena el costo en
+  ventas nuevas desde el catálogo, para no perder la utilidad del
+  administrador ni romper la sincronización versionada.
+- **Claves de timbrado:** nunca se escriben en la pantalla de Ajustes
+  ni se guardan con las ventas; solo en `config.php` fuera de
+  `public_html`. Defensa extra: el servidor elimina cualquier clave de
+  timbrado que un cliente viejo mande dentro del estado antes de
+  guardarlo.
+- **Pendiente honesto:** pasar el repo a privado, CSP con nonces
   (mover el JS a archivo aparte), endpoints por entidad (hoy el estado
   se sincroniza completo con control por comparación), stock por
   sucursal y prueba en vivo con la base real.

@@ -1445,6 +1445,214 @@ function qrDemo(texto){
 }
 
 
+/* QR real (byte mode, corrección M, versiones 1-10) sin librerías.
+   Se usa para activar la verificación en 2 pasos: este sí lo escanea
+   Google Authenticator/Authy. El qrDemo de arriba es solo adorno. */
+function qrRealMatriz(texto){
+  const ECC_POR_BLOQUE=[-1,10,16,26,18,24,16,18,22,22,26];
+  const NUM_BLOQUES=[-1,1,1,1,2,2,4,4,4,5,5];
+  const bytes=[...new TextEncoder().encode(texto)];
+  const modulosCrudos=v=>{
+    let r=(16*v+128)*v+64;
+    if(v>=2){const n=Math.floor(v/7)+2;r-=(25*n-10)*n-55;if(v>=7)r-=36;}
+    return r;
+  };
+  const codewordsDatos=v=>Math.floor(modulosCrudos(v)/8)-ECC_POR_BLOQUE[v]*NUM_BLOQUES[v];
+  let version=0;
+  for(let v=1;v<=10;v++){
+    if(4+(v<=9?8:16)+bytes.length*8<=codewordsDatos(v)*8){version=v;break;}
+  }
+  if(!version)return null;
+  // Bits de datos
+  const bits=[];
+  const empuja=(valor,largo)=>{for(let i=largo-1;i>=0;i--)bits.push((valor>>>i)&1);};
+  empuja(0b0100,4);empuja(bytes.length,version<=9?8:16);
+  bytes.forEach(b=>empuja(b,8));
+  const capacidad=codewordsDatos(version)*8;
+  empuja(0,Math.min(4,capacidad-bits.length));
+  empuja(0,(8-bits.length%8)%8);
+  for(let pad=0xEC;bits.length<capacidad;pad^=0xEC^0x11)empuja(pad,8);
+  const datos=[];
+  for(let i=0;i<bits.length;i+=8){
+    let b=0;for(let j=0;j<8;j++)b=(b<<1)|bits[i+j];datos.push(b);
+  }
+  // Reed-Solomon
+  const multiplica=(x,y)=>{
+    let z=0;
+    for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);if(((y>>>i)&1)!==0)z^=x;}
+    return z;
+  };
+  const divisorRS=grado=>{
+    const r=new Array(grado).fill(0);r[grado-1]=1;let raiz=1;
+    for(let i=0;i<grado;i++){
+      for(let j=0;j<r.length;j++){
+        r[j]=multiplica(r[j],raiz);
+        if(j+1<r.length)r[j]^=r[j+1];
+      }
+      raiz=multiplica(raiz,0x02);
+    }
+    return r;
+  };
+  const restoRS=(data,div)=>{
+    const r=new Array(div.length).fill(0);
+    for(const b of data){
+      const factor=b^r.shift();r.push(0);
+      div.forEach((coef,i)=>{r[i]^=multiplica(coef,factor);});
+    }
+    return r;
+  };
+  // Bloques e intercalado
+  const numBloques=NUM_BLOQUES[version],eccBloque=ECC_POR_BLOQUE[version];
+  const totalCodewords=Math.floor(modulosCrudos(version)/8);
+  const numCortos=numBloques-totalCodewords%numBloques;
+  const largoCorto=Math.floor(totalCodewords/numBloques);
+  const bloques=[];let k=0;
+  const div=divisorRS(eccBloque);
+  for(let i=0;i<numBloques;i++){
+    const largoDatos=largoCorto-eccBloque+(i>=numCortos?1:0);
+    const bloque=datos.slice(k,k+largoDatos);k+=largoDatos;
+    const ecc=restoRS(bloque,div);
+    if(i<numCortos)bloque.push(0); // relleno que el intercalado se salta
+    bloques.push(bloque.concat(ecc));
+  }
+  const resultado=[];
+  for(let i=0;i<bloques[0].length;i++)
+    bloques.forEach((bloque,j)=>{
+      if(i!==largoCorto-eccBloque||j>=numCortos)resultado.push(bloque[i]);
+    });
+  // Matriz y patrones de función
+  const lado=version*4+17;
+  const mod=Array.from({length:lado},()=>new Array(lado).fill(false));
+  const esFuncion=Array.from({length:lado},()=>new Array(lado).fill(false));
+  const pon=(x,y,oscuro)=>{
+    if(0<=x&&x<lado&&0<=y&&y<lado){mod[y][x]=oscuro;esFuncion[y][x]=true;}
+  };
+  for(let i=0;i<lado;i++){pon(6,i,i%2===0);pon(i,6,i%2===0);}
+  const buscador=(x,y)=>{
+    for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+      const dist=Math.max(Math.abs(dx),Math.abs(dy));
+      pon(x+dx,y+dy,dist!==2&&dist!==4);
+    }
+  };
+  buscador(3,3);buscador(lado-4,3);buscador(3,lado-4);
+  let alineacion=[];
+  if(version>1){
+    const num=Math.floor(version/7)+2;
+    const paso=version===32?26:Math.ceil((version*4+4)/(num*2-2))*2;
+    alineacion=[6];let pos=lado-7;
+    for(let i=0;i<num-1;i++){alineacion.splice(1,0,pos);pos-=paso;}
+  }
+  alineacion.forEach((a,i)=>alineacion.forEach((b,j)=>{
+    const n=alineacion.length;
+    if((i===0&&j===0)||(i===0&&j===n-1)||(i===n-1&&j===0))return;
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)
+      pon(a+dx,b+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);
+  }));
+  const bitsFormato=mascara=>{
+    const data=mascara; // nivel M = 0
+    let rem=data;
+    for(let i=0;i<10;i++)rem=(rem<<1)^((rem>>>9)*0x537);
+    return ((data<<10)|rem)^0x5412;
+  };
+  const dibujaFormato=mascara=>{
+    const data=bitsFormato(mascara);
+    const bit=i=>((data>>>i)&1)!==0;
+    for(let i=0;i<=5;i++)pon(8,i,bit(i));
+    pon(8,7,bit(6));pon(8,8,bit(7));pon(7,8,bit(8));
+    for(let i=9;i<15;i++)pon(14-i,8,bit(i));
+    for(let i=0;i<8;i++)pon(lado-1-i,8,bit(i));
+    for(let i=8;i<15;i++)pon(8,lado-15+i,bit(i));
+    pon(8,lado-8,true);
+  };
+  dibujaFormato(0);
+  if(version>=7){
+    let rem=version;
+    for(let i=0;i<12;i++)rem=(rem<<1)^((rem>>>11)*0x1F25);
+    const data=(version<<12)|rem;
+    for(let i=0;i<18;i++){
+      const oscuro=((data>>>i)&1)!==0;
+      pon(lado-11+i%3,Math.floor(i/3),oscuro);
+      pon(Math.floor(i/3),lado-11+i%3,oscuro);
+    }
+  }
+  // Datos en zigzag
+  let indiceBit=0;
+  const totalBits=resultado.length*8;
+  for(let derecha=lado-1;derecha>=1;derecha-=2){
+    if(derecha===6)derecha=5;
+    for(let vert=0;vert<lado;vert++){
+      for(let j=0;j<2;j++){
+        const x=derecha-j;
+        const arriba=((derecha+1)&2)===0;
+        const y=arriba?lado-1-vert:vert;
+        if(!esFuncion[y][x]&&indiceBit<totalBits){
+          mod[y][x]=((resultado[indiceBit>>>3]>>>(7-(indiceBit&7)))&1)!==0;
+          indiceBit++;
+        }
+      }
+    }
+  }
+  const aplicaMascara=mascara=>{
+    for(let y=0;y<lado;y++)for(let x=0;x<lado;x++){
+      if(esFuncion[y][x])continue;
+      let invertir=false;
+      switch(mascara){
+        case 0:invertir=(x+y)%2===0;break;
+        case 1:invertir=y%2===0;break;
+        case 2:invertir=x%3===0;break;
+        case 3:invertir=(x+y)%3===0;break;
+        case 4:invertir=(Math.floor(x/3)+Math.floor(y/2))%2===0;break;
+        case 5:invertir=(x*y)%2+(x*y)%3===0;break;
+        case 6:invertir=((x*y)%2+(x*y)%3)%2===0;break;
+        case 7:invertir=((x+y)%2+(x*y)%3)%2===0;break;
+      }
+      if(invertir)mod[y][x]=!mod[y][x];
+    }
+  };
+  const castigo=()=>{
+    let puntos=0,oscuros=0;
+    const linea=arr=>{
+      let p=0,corrida=1;
+      for(let i=1;i<=arr.length;i++){
+        if(i<arr.length&&arr[i]===arr[i-1])corrida++;
+        else{if(corrida>=5)p+=corrida-2;corrida=1;}
+      }
+      return p;
+    };
+    for(let y=0;y<lado;y++){
+      puntos+=linea(mod[y]);
+      puntos+=linea(mod.map(fila=>fila[y]));
+      for(let x=0;x<lado;x++){
+        if(mod[y][x])oscuros++;
+        if(x<lado-1&&y<lado-1&&mod[y][x]===mod[y][x+1]&&
+           mod[y][x]===mod[y+1][x]&&mod[y][x]===mod[y+1][x+1])puntos+=3;
+      }
+    }
+    const porcentaje=oscuros*100/(lado*lado);
+    puntos+=Math.floor(Math.abs(porcentaje-50)/5)*10;
+    return puntos;
+  };
+  let mejorMascara=0,mejorCastigo=Infinity;
+  for(let mascara=0;mascara<8;mascara++){
+    aplicaMascara(mascara);dibujaFormato(mascara);
+    const p=castigo();
+    if(p<mejorCastigo){mejorCastigo=p;mejorMascara=mascara;}
+    aplicaMascara(mascara);
+  }
+  aplicaMascara(mejorMascara);dibujaFormato(mejorMascara);
+  return mod;
+}
+function qrRealSvg(texto){
+  const mod=qrRealMatriz(texto);
+  if(!mod)return "";
+  const lado=mod.length,margen=2,total=lado+margen*2;
+  let rects=`<rect width="${total}" height="${total}" fill="#fff"/>`;
+  for(let y=0;y<lado;y++)for(let x=0;x<lado;x++)
+    if(mod[y][x])rects+=`<rect x="${x+margen}" y="${y+margen}" width="1" height="1" fill="#17212b"/>`;
+  return `<svg class="qr" viewBox="0 0 ${total} ${total}" role="img"
+    aria-label="Código QR para tu app autenticadora" shape-rendering="crispEdges">${rects}</svg>`;
+}
+
 /* ===== Animaciones: confeti propio, check de éxito y conteos ===== */
 const movimientoReducido=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function htmlCheck(){
@@ -3371,6 +3579,7 @@ function abrirAjustes(){
       <button class="btn sec" onclick="abrirUsuarios()">👥 Usuarios y roles</button>
       <button class="btn sec" onclick="abrirRespaldos()">💾 Respaldos</button>
       <button class="btn sec" onclick="abrirAuditoria()">🕵️ Auditoría</button>
+      <button class="btn sec" onclick="abrir2fa()">🔐 Verificación en 2 pasos</button>
     </div>`:""}
     <div class="aviso">🗑️ <b>Zona de peligro.</b> Borra ventas, facturas, clientes,
       productos, sucursales y todo lo del negocio, como empezar de cero.
@@ -3448,7 +3657,7 @@ async function escanearCodigo(){
    Si no, sigue en localStorage etiquetado DEMO, sin romperse. */
 let backend={activo:false,usuario:null,csrf:"",version:0,sincronizando:false,pendiente:false,temporizador:null,
   facturama:{configurado:false,modo:"sandbox",cargado:false}};
-let loginEstado={nombre:"",correo:"",clave:"",crearAdmin:false};
+let loginEstado={nombre:"",correo:"",clave:"",codigo:"",crearAdmin:false};
 function pintarSync(texto,clase){
   const el=document.getElementById("estadoSync");
   if(el){el.textContent=texto;el.className="badge-sync"+(clase?" "+clase:"");}
@@ -3568,7 +3777,10 @@ function tarjetaFacturama(){
       Revisa los datos de quien factura y sus sellos antes de timbrar.</div>`;
   return `<div class="aviso">🧾 <b>Timbrado: falta conectar.</b><br>
     Pide a quien instaló el sistema que conecte el timbrado en modo prueba.
-    En cuanto esté, aquí dirá «Conectado en modo prueba».</div>`;
+    En cuanto esté, aquí dirá «Conectado en modo prueba».<br>
+    🔐 Por seguridad, las claves del timbrado <b>nunca se escriben en esta
+    pantalla</b> ni se guardan con tus ventas: viven solo en la
+    configuración segura del servidor.</div>`;
 }
 function explicarFacturama(){
   abrirModal(`<div class="centrado"><div style="font-size:52px">🧪</div>
@@ -3681,7 +3893,7 @@ async function cancelarFacturama(id){
   }
 }
 function abrirLogin(crearAdmin){
-  loginEstado={nombre:"",correo:"",clave:"",crearAdmin:!!crearAdmin};
+  loginEstado={nombre:"",correo:"",clave:"",codigo:"",crearAdmin:!!crearAdmin};
   const entrar=document.getElementById("btnEntrar");
   if(entrar)entrar.style.display="none";
   pintarLogin("");
@@ -3714,6 +3926,12 @@ async function enviarLogin(){
   try{
     const r=await api(loginEstado.crearAdmin?"crear_admin":"login",{method:"POST",body:{
       nombre:loginEstado.nombre,correo:loginEstado.correo,clave:loginEstado.clave}});
+    if(r.requiere2fa){
+      backend.csrf=r.csrf||backend.csrf;
+      loginEstado.codigo="";
+      pintarLogin2fa("");
+      return;
+    }
     backend.usuario=r.usuario;backend.csrf=r.csrf||backend.csrf;
     const entrar=document.getElementById("btnEntrar");
     if(entrar)entrar.style.display="none";
@@ -3725,12 +3943,154 @@ async function enviarLogin(){
     pintarLogin((e&&e.error)||"No se pudo entrar. Inténtalo otra vez.");
   }
 }
+function pintarLogin2fa(error){
+  abrirModal(`<div class="login-emoji">📱</div>
+    <h3 class="centrado">Verificación en 2 pasos</h3>
+    <div class="desc centrado">Abre tu app autenticadora (Google Authenticator
+    o Authy) y escribe el código de 6 dígitos. También sirve un código de respaldo.</div>
+    <label class="campo" for="codigo2fa">Código</label>
+    <input class="campo" id="codigo2fa" autocomplete="one-time-code" autocapitalize="characters"
+      autocorrect="off" spellcheck="false" inputmode="numeric" maxlength="9"
+      style="font-size:28px;text-align:center;letter-spacing:6px"
+      value="${esc(loginEstado.codigo)}" oninput="loginEstado.codigo=this.value"
+      onkeydown="if(event.key==='Enter')enviarLogin2fa()">
+    <div id="errorLogin">${error?`<div class="aviso">${esc(error)}</div>`:""}</div>
+    <div class="pie-modal no-imprimir">
+      <button class="btn-gigante" onclick="enviarLogin2fa()">✅ VERIFICAR Y ENTRAR</button>
+      <button class="btn sec" onclick="abrirLogin(false)">← Volver</button>
+    </div>`,{tache:"cerrarLogin()"});
+  const input=document.getElementById("codigo2fa");
+  if(input)input.focus();
+}
+async function enviarLogin2fa(){
+  try{
+    const r=await api("login_2fa",{method:"POST",body:{codigo:loginEstado.codigo}});
+    backend.usuario=r.usuario;backend.csrf=r.csrf||backend.csrf;
+    loginEstado.codigo="";loginEstado.clave="";
+    const entrar=document.getElementById("btnEntrar");
+    if(entrar)entrar.style.display="none";
+    cerrarModal();
+    await cargarDesdeBackend();
+    confeti(1);
+    setTimeout(ofrecerTourSiNuevo,900);
+  }catch(e){
+    pintarLogin2fa((e&&e.error)||"Código incorrecto. Inténtalo otra vez.");
+  }
+}
 async function salirBackend(){
   try{await api("logout",{method:"POST",body:{}});}catch(e){}
   backend.usuario=null;
   aplicarRolUI();
   pintarSync("🔐 Inicia sesión");
   abrirLogin(false);
+}
+
+/* ===== Verificación en 2 pasos (solo administrador, opcional) ===== */
+let dosPasos={activo:false,codigosRestantes:0,clave:"",codigo:"",url:"",claveManual:""};
+async function abrir2fa(){
+  abrirModal(`<h3>🔐 Verificación en 2 pasos</h3><div class="desc">Cargando…</div>`);
+  try{
+    const r=await api("2fa_estado");
+    dosPasos.activo=!!r.activo;dosPasos.codigosRestantes=r.codigosRestantes||0;
+    dosPasos.clave="";dosPasos.codigo="";
+    pintar2fa("");
+  }catch(e){pintar2fa((e&&e.error)||"No se pudo cargar.");}
+}
+function pintar2fa(error){
+  abrirModal(`<h3>🔐 Verificación en 2 pasos</h3>
+    <div class="desc">Además de tu contraseña, al entrar te pedirá un código
+    de 6 dígitos de tu teléfono (Google Authenticator o Authy).
+    Aunque alguien sepa tu contraseña, sin tu teléfono no entra.</div>
+    ${error?`<div class="aviso">${esc(error)}</div>`:""}
+    ${dosPasos.activo
+      ?`<div class="ok">✅ <b>Está activa.</b> Te quedan
+          <b>${dosPasos.codigosRestantes}</b> códigos de respaldo sin usar.</div>
+        ${campoClave({id:"clave2fa",etiqueta:"Tu contraseña (para desactivar)",
+          valor:dosPasos.clave,oninput:"dosPasos.clave=this.value",
+          ayuda:"Toca el 👁️ para verla mientras escribes."})}
+        <label class="campo" for="codigo2faOff">Código de tu app o de respaldo</label>
+        <input class="campo" id="codigo2faOff" autocomplete="one-time-code"
+          autocapitalize="characters" autocorrect="off" spellcheck="false"
+          inputmode="numeric" maxlength="9" value="${esc(dosPasos.codigo)}"
+          oninput="dosPasos.codigo=this.value">
+        <div class="acciones">
+          <button class="btn sec" onclick="codigosNuevos2fa()">🎟️ Códigos de respaldo nuevos</button>
+          <button class="btn rojo" onclick="desactivar2fa()">Desactivar</button>
+          <button class="btn sec" onclick="abrirAjustes()">← Ajustes</button>
+        </div>`
+      :`<div class="aviso">⏸️ <b>No está activa.</b> Actívala y tu cuenta queda
+          mucho más protegida.</div>
+        ${campoClave({id:"clave2fa",etiqueta:"Tu contraseña (para activar)",
+          valor:dosPasos.clave,oninput:"dosPasos.clave=this.value",
+          ayuda:"Toca el 👁️ para verla mientras escribes."})}
+        <div class="acciones">
+          <button class="btn verde" onclick="iniciar2fa()">📱 Activar con mi teléfono</button>
+          <button class="btn sec" onclick="abrirAjustes()">← Ajustes</button>
+        </div>`}`);
+}
+async function iniciar2fa(){
+  try{
+    const r=await api("2fa_iniciar",{method:"POST",body:{clave:dosPasos.clave}});
+    dosPasos.url=r.url;dosPasos.claveManual=r.clave;dosPasos.codigo="";
+    pintarAlta2fa("");
+  }catch(e){pintar2fa((e&&e.error)||"No se pudo empezar.");}
+}
+function pintarAlta2fa(error){
+  const grupos=dosPasos.claveManual.replace(/(.{4})/g,"$1 ").trim();
+  abrirModal(`<h3>📱 Escanea con tu app</h3>
+    <div class="desc"><b>1.</b> Abre Google Authenticator o Authy y toca
+    <b>＋ → Escanear código QR</b>.<br>
+    <b>2.</b> Apunta a este código.<br>
+    <b>3.</b> Escribe abajo el código de 6 dígitos que te dé la app.</div>
+    <div class="centrado">${qrRealSvg(dosPasos.url)}</div>
+    <div class="desc centrado">¿No puedes escanear? Escribe esta clave en la app:<br>
+      <b style="letter-spacing:2px">${esc(grupos)}</b></div>
+    <label class="campo" for="codigoAlta2fa">Código de 6 dígitos</label>
+    <input class="campo" id="codigoAlta2fa" autocomplete="one-time-code"
+      autocorrect="off" spellcheck="false" inputmode="numeric" maxlength="6"
+      style="font-size:28px;text-align:center;letter-spacing:6px"
+      value="${esc(dosPasos.codigo)}" oninput="dosPasos.codigo=this.value"
+      onkeydown="if(event.key==='Enter')confirmar2fa()">
+    ${error?`<div class="aviso">${esc(error)}</div>`:""}
+    <div class="acciones">
+      <button class="btn sec" onclick="abrir2fa()">Cancelar</button>
+      <button class="btn verde" onclick="confirmar2fa()">✅ Activar</button>
+    </div>`);
+}
+async function confirmar2fa(){
+  try{
+    const r=await api("2fa_confirmar",{method:"POST",body:{codigo:dosPasos.codigo}});
+    dosPasos.activo=true;dosPasos.clave="";dosPasos.codigo="";
+    pintarCodigosRespaldo(r.codigosRespaldo||[]);
+    confeti(1);
+  }catch(e){pintarAlta2fa((e&&e.error)||"Código incorrecto.");}
+}
+function pintarCodigosRespaldo(codigos){
+  abrirModal(`<div class="centrado"><div style="font-size:52px">🎟️</div>
+    <h3>Guarda tus códigos de respaldo</h3>
+    <div class="desc">Si pierdes tu teléfono, cada código te deja entrar
+    <b>una sola vez</b>. Guárdalos en un lugar seguro, fuera del teléfono.
+    No se vuelven a mostrar.</div></div>
+    <div class="ok centrado" style="font-size:22px;letter-spacing:2px;line-height:1.9">
+      ${codigos.map(c=>esc(c)).join("<br>")}</div>
+    <div class="acciones">
+      <button class="btn verde" onclick="abrir2fa()">✅ Ya los guardé</button>
+    </div>`);
+}
+async function desactivar2fa(){
+  try{
+    await api("2fa_desactivar",{method:"POST",
+      body:{clave:dosPasos.clave,codigo:dosPasos.codigo}});
+    dosPasos.activo=false;dosPasos.clave="";dosPasos.codigo="";
+    pintar2fa("");
+  }catch(e){pintar2fa((e&&e.error)||"No se pudo desactivar.");}
+}
+async function codigosNuevos2fa(){
+  try{
+    const r=await api("2fa_codigos_nuevos",{method:"POST",body:{codigo:dosPasos.codigo}});
+    dosPasos.codigo="";
+    pintarCodigosRespaldo(r.codigosRespaldo||[]);
+  }catch(e){pintar2fa((e&&e.error)||"Escribe un código válido de tu app para generar códigos nuevos.");}
 }
 
 /* ===== Borrar todos los datos (zona de peligro, solo admin) ===== */
@@ -3807,7 +4167,7 @@ function pintarUsuarios(error){
       <div class="item">
         <div class="avatar">${u.rol==="admin"?"👑":"🧑‍💼"}</div>
         <div><div class="principal">${esc(u.nombre)} ${u.activo?"":"· ⏸️ desactivado"}</div>
-        <div class="detalle">${esc(u.correo)} · ${u.rol==="admin"?"Administrador":"Cajero"}</div></div>
+        <div class="detalle">${esc(u.correo)} · ${u.rol==="admin"?"Administrador":"Cajero"}${u.tiene2fa?" · 🔐 2 pasos":""}</div></div>
       </div>
       <div class="acciones">
         <button class="btn sec" onclick="cambiarRolUsuario(${u.id},'${u.rol==="admin"?"cajero":"admin"}',${u.activo?1:0})">
@@ -3815,6 +4175,8 @@ function pintarUsuarios(error){
         <button class="btn sec" onclick="cambiarRolUsuario(${u.id},'${u.rol}',${u.activo?0:1})">
           ${u.activo?"⏸️ Desactivar":"▶️ Activar"}</button>
         <button class="btn sec" onclick="abrirRestablecerClave(${u.id})">🔑 Nueva contraseña</button>
+        ${u.tiene2fa&&(!backend.usuario||u.id!==backend.usuario.id)
+          ?`<button class="btn sec" onclick="confirmarQuitar2fa(${u.id})">🔐 Quitar 2 pasos</button>`:""}
       </div>`).join("")||`<div class="vacio">Sin usuarios todavía.</div>`}</div>
     <div class="acciones">
       <button class="btn verde" onclick="abrirUsuarioNuevo()">＋ Usuario nuevo</button>
@@ -3879,6 +4241,23 @@ async function guardarClaveUsuario(){
     usuarioForm.clave="";
     abrirUsuarios();
   }catch(e){abrirRestablecerClave(usuarioForm.id,(e&&e.error)||"No se pudo guardar.");}
+}
+function confirmarQuitar2fa(id){
+  const u=usuariosLista.find(x=>x.id===id);
+  abrirModal(`<h3>🔐 ¿Quitar la verificación en 2 pasos?</h3>
+    <div class="desc">Solo si <b>${esc(u?u.nombre:"")}</b> perdió su teléfono.
+    Podrá entrar solo con su contraseña y activar el 2 pasos otra vez.
+    Queda registrado en la auditoría.</div>
+    <div class="acciones">
+      <button class="btn sec" onclick="abrirUsuarios()">No, volver</button>
+      <button class="btn rojo" onclick="quitar2fa(${id})">Sí, quitar</button>
+    </div>`);
+}
+async function quitar2fa(id){
+  try{
+    await api("2fa_restablecer_admin",{method:"POST",body:{id:id}});
+    abrirUsuarios();
+  }catch(e){pintarUsuarios((e&&e.error)||"No se pudo quitar.");}
 }
 async function abrirRespaldos(){
   abrirModal(`<h3>💾 Respaldos</h3><div class="desc">Cargando…</div>`);

@@ -485,3 +485,27 @@ fuera de `public_html` creándose en paralelo, formato
 - Botón fijo 🧭 Tour con margen seguro del borde derecho: 24px + safe-area
   en PC y 18px + safe-area en móvil, sin tapar dock ni barra de cobro.
   Pruebas: node --check OK, gradient=0. No subido a GitHub.
+- Blindaje adicional (repo privado queda para después, a petición de
+  Guillermo): 🔐 verificación en 2 pasos opcional para administradores
+  (TOTP Google Authenticator/Authy, QR real propio sin librerías +
+  clave manual, 8 códigos de respaldo de un uso, secreto cifrado
+  AES-256-GCM solo en servidor, anti-repetición, bloqueo progresivo del
+  código, sesión regenerada tras verificar, rescate por otro admin,
+  auditoría; sin activar, login igual que antes). Tarjeta Timbrado
+  revisada: ya no había campos de usuario/clave; se agregó guía clara
+  de que las claves nunca se escriben ahí y defensa en servidor que
+  quita claves de timbrado del estado antes de guardar. Costo/margen
+  oculto al cajero también en el payload: servidor lo quita al entregar
+  (datos/entidad) y lo restaura/rellena al guardar el cajero, sin
+  romper sincronización ni utilidad del admin. Encabezados verificados
+  en index.php, api.php y .htaccess (CSP, nosniff, Referrer-Policy,
+  X-Frame-Options, Permissions-Policy, HSTS en HTTPS). Tablas nuevas
+  usuarios_2fa y codigos_respaldo_2fa (api.php las crea solo +
+  db/schema.sql). No subido a GitHub.
+  Pruebas del blindaje adicional: node --check OK, gradient=0, onclick
+  completos sin faltantes, llaves PHP/JS balanceadas, QR real
+  decodificado con ZXing en 6 tamaños de otpauth (exacto), TOTP contra
+  vectores RFC 6238 (287082/081804/005924) y simulación de costo
+  cajero (payload sin costo, restaurar/rellenar al guardar, quitar
+  secretos del estado). Sin PHP local (apt no respondió): falta probar
+  en servidor real activar/entrar con 2 pasos y venta de cajero.

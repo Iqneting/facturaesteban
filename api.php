@@ -129,6 +129,196 @@ function validarClaveNueva(string $clave): void {
         errorJson('La contraseña debe tener al menos 10 caracteres, con letras y números.');
     }
 }
+
+// ---------- Verificación en 2 pasos (TOTP, RFC 6238) ----------
+// Compatible con Google Authenticator/Authy: SHA-1, 30 s, 6 dígitos.
+// El secreto solo existe en el servidor, cifrado con una llave derivada
+// de config.php (fuera de public_html); nunca va en el estado
+// sincronizado, en localStorage ni en respuestas (salvo al activarlo,
+// una sola vez, para escanearlo/guardarlo en la app autenticadora).
+function base32Codificar(string $bin): string {
+    $alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    $bits = 0; $valor = 0; $salida = '';
+    foreach (str_split($bin) as $c) {
+        $valor = ($valor << 8) | ord($c); $bits += 8;
+        while ($bits >= 5) { $salida .= $alfabeto[($valor >> ($bits - 5)) & 31]; $bits -= 5; }
+    }
+    if ($bits > 0) $salida .= $alfabeto[($valor << (5 - $bits)) & 31];
+    return $salida;
+}
+function base32Decodificar(string $texto): string {
+    $alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    $bits = 0; $valor = 0; $salida = '';
+    foreach (str_split(strtoupper(preg_replace('/[^A-Za-z2-7]/', '', $texto))) as $c) {
+        $valor = ($valor << 5) | strpos($alfabeto, $c); $bits += 5;
+        if ($bits >= 8) { $salida .= chr(($valor >> ($bits - 8)) & 255); $bits -= 8; }
+    }
+    return $salida;
+}
+function totpCodigo(string $secretoBin, int $paso): string {
+    // Contador de 64 bits en big-endian, como manda el RFC 6238.
+    $contador = pack('N2', intdiv($paso, 4294967296), $paso % 4294967296);
+    $hash = hash_hmac('sha1', $contador, $secretoBin, true);
+    $offset = ord($hash[19]) & 0x0f;
+    $binario = ((ord($hash[$offset]) & 0x7f) << 24)
+             | ((ord($hash[$offset + 1]) & 0xff) << 16)
+             | ((ord($hash[$offset + 2]) & 0xff) << 8)
+             | (ord($hash[$offset + 3]) & 0xff);
+    return str_pad((string)($binario % 1000000), 6, '0', STR_PAD_LEFT);
+}
+// Acepta el paso actual y ±1 (reloj corrido); devuelve el paso usado o null.
+function totpVerificar(string $secretoBin, string $codigo, int $ultimoPaso): ?int {
+    $codigo = preg_replace('/\D/', '', $codigo);
+    if (strlen($codigo) !== 6) return null;
+    $paso = intdiv(time(), 30);
+    foreach ([$paso, $paso - 1, $paso + 1] as $candidato) {
+        if ($candidato <= $ultimoPaso) continue; // anti-repetición
+        if (hash_equals(totpCodigo($secretoBin, $candidato), $codigo)) return $candidato;
+    }
+    return null;
+}
+function llaveCifrado2fa(array $cfg): string {
+    $base = (string)($cfg['clave_cifrado'] ?? '');
+    if ($base === '') $base = ($cfg['db_pass'] ?? '') . '|' . ($cfg['db_name'] ?? '') . '|2fa';
+    return hash('sha256', $base, true);
+}
+function cifrarSecreto2fa(array $cfg, string $secretoBin): string {
+    $iv = random_bytes(12); $tag = '';
+    $cifrado = openssl_encrypt($secretoBin, 'aes-256-gcm', llaveCifrado2fa($cfg),
+                               OPENSSL_RAW_DATA, $iv, $tag);
+    return base64_encode($iv . $tag . $cifrado);
+}
+function descifrarSecreto2fa(array $cfg, string $guardado): ?string {
+    $crudo = base64_decode($guardado, true);
+    if ($crudo === false || strlen($crudo) < 29) return null;
+    $plano = openssl_decrypt(substr($crudo, 28), 'aes-256-gcm', llaveCifrado2fa($cfg),
+                             OPENSSL_RAW_DATA, substr($crudo, 0, 12), substr($crudo, 12, 16));
+    return $plano === false ? null : $plano;
+}
+function fila2fa(PDO $pdo, int $usuarioId): ?array {
+    $stmt = $pdo->prepare('SELECT secreto_cifrado, activo, ultimo_paso FROM usuarios_2fa WHERE usuario_id = ?');
+    $stmt->execute([$usuarioId]);
+    $fila = $stmt->fetch();
+    return $fila ?: null;
+}
+function generarCodigosRespaldo(PDO $pdo, int $usuarioId): array {
+    $stmt = $pdo->prepare('DELETE FROM codigos_respaldo_2fa WHERE usuario_id = ?');
+    $stmt->execute([$usuarioId]);
+    $codigos = [];
+    $stmt = $pdo->prepare('INSERT INTO codigos_respaldo_2fa (usuario_id, codigo_hash) VALUES (?, ?)');
+    for ($i = 0; $i < 8; $i++) {
+        $crudo = strtoupper(bin2hex(random_bytes(4))); // 8 hex
+        $codigo = substr($crudo, 0, 4) . '-' . substr($crudo, 4);
+        $stmt->execute([$usuarioId, hash('sha256', $crudo)]);
+        $codigos[] = $codigo;
+    }
+    return $codigos;
+}
+// Verifica código TOTP o de respaldo; marca uso. true si pasa.
+function verificarCodigo2fa(PDO $pdo, array $cfg, int $usuarioId, string $codigo): bool {
+    $fila = fila2fa($pdo, $usuarioId);
+    if (!$fila || !(int)$fila['activo']) return false;
+    $secreto = descifrarSecreto2fa($cfg, (string)$fila['secreto_cifrado']);
+    if ($secreto !== null) {
+        $paso = totpVerificar($secreto, $codigo, (int)$fila['ultimo_paso']);
+        if ($paso !== null) {
+            $stmt = $pdo->prepare('UPDATE usuarios_2fa SET ultimo_paso = ? WHERE usuario_id = ?');
+            $stmt->execute([$paso, $usuarioId]);
+            return true;
+        }
+    }
+    $limpio = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $codigo));
+    if (strlen($limpio) === 8) {
+        $stmt = $pdo->prepare(
+            'SELECT id FROM codigos_respaldo_2fa
+             WHERE usuario_id = ? AND codigo_hash = ? AND usado_en IS NULL'
+        );
+        $stmt->execute([$usuarioId, hash('sha256', $limpio)]);
+        $id = $stmt->fetchColumn();
+        if ($id !== false) {
+            $stmt = $pdo->prepare('UPDATE codigos_respaldo_2fa SET usado_en = NOW() WHERE id = ?');
+            $stmt->execute([(int)$id]);
+            return true;
+        }
+    }
+    return false;
+}
+
+// ---------- Costo/margen: nunca viaja al cajero ----------
+// El cajero sincroniza el estado completo, así que el servidor quita el
+// costo de lo que le entrega y lo restaura de lo guardado cuando él
+// guarda (y lo rellena en ventas nuevas desde el catálogo). Así el
+// costo no aparece ni en el payload ni en su localStorage, y la
+// utilidad del administrador no se pierde.
+// Defensa en profundidad: aunque un cliente viejo mande claves de
+// timbrado dentro del estado, el servidor las quita antes de guardar.
+// Las credenciales de Facturama solo viven en config.php.
+function quitarSecretosEstado($valor) {
+    if (!is_array($valor)) return $valor;
+    $prohibidas = ['facturama_password', 'facturama_usuario', 'facturamaPassword',
+                   'claveApi', 'apiKey', 'api_key', 'secreto_2fa', 'totp_secret'];
+    $salida = [];
+    foreach ($valor as $k => $v) {
+        if (in_array((string)$k, $prohibidas, true)) continue;
+        $salida[$k] = quitarSecretosEstado($v);
+    }
+    return $salida;
+}
+function ocultarCostos(array $estado): array {
+    foreach (['productos'] as $seccion) {
+        if (!isset($estado[$seccion]) || !is_array($estado[$seccion])) continue;
+        foreach ($estado[$seccion] as $i => $item) {
+            if (is_array($item)) {
+                unset($estado[$seccion][$i]['costo'], $estado[$seccion][$i]['precioMayoreo']);
+            }
+        }
+    }
+    foreach (['ventas', 'facturas', 'cotizaciones', 'devoluciones', 'apartados'] as $seccion) {
+        if (!isset($estado[$seccion]) || !is_array($estado[$seccion])) continue;
+        foreach ($estado[$seccion] as $i => $doc) {
+            if (!is_array($doc) || !isset($doc['items']) || !is_array($doc['items'])) continue;
+            foreach ($doc['items'] as $j => $it) {
+                if (is_array($it)) unset($estado[$seccion][$i]['items'][$j]['costo']);
+            }
+        }
+    }
+    return $estado;
+}
+function restaurarCostos(array $actual, array $nuevo): array {
+    $prodAntes = porId(is_array($actual['productos'] ?? null) ? $actual['productos'] : []);
+    if (isset($nuevo['productos']) && is_array($nuevo['productos'])) {
+        foreach ($nuevo['productos'] as $i => $p) {
+            if (!is_array($p)) continue;
+            $antes = $prodAntes[(string)($p['id'] ?? '')] ?? null;
+            if ($antes !== null) {
+                if (array_key_exists('costo', $antes)) $nuevo['productos'][$i]['costo'] = $antes['costo'];
+                if (array_key_exists('precioMayoreo', $antes)) {
+                    $nuevo['productos'][$i]['precioMayoreo'] = $antes['precioMayoreo'];
+                }
+            }
+        }
+    }
+    foreach (['ventas', 'facturas', 'cotizaciones', 'devoluciones', 'apartados'] as $seccion) {
+        if (!isset($nuevo[$seccion]) || !is_array($nuevo[$seccion])) continue;
+        $docsAntes = porId(is_array($actual[$seccion] ?? null) ? $actual[$seccion] : []);
+        foreach ($nuevo[$seccion] as $i => $doc) {
+            if (!is_array($doc) || !isset($doc['items']) || !is_array($doc['items'])) continue;
+            $antes = $docsAntes[(string)($doc['id'] ?? '')] ?? null;
+            foreach ($doc['items'] as $j => $it) {
+                if (!is_array($it)) continue;
+                $costo = null;
+                if ($antes !== null && isset($antes['items'][$j]['costo'])) {
+                    $costo = $antes['items'][$j]['costo'];
+                } elseif (isset($it['productoId'], $prodAntes[(string)$it['productoId']]['costo'])) {
+                    $costo = $prodAntes[(string)$it['productoId']]['costo'];
+                }
+                if ($costo !== null) $nuevo[$seccion][$i]['items'][$j]['costo'] = $costo;
+            }
+        }
+    }
+    return $nuevo;
+}
+
 function exigirSesion(): array {
     $u = usuarioSesion();
     if (!$u) errorJson('Inicia sesión para continuar.', 401);
@@ -208,6 +398,27 @@ function crearTablasSeguridad(PDO $pdo): void {
            INDEX idx_respaldos_fecha (creado_en)
          ) ENGINE=InnoDB"
     );
+    // Verificación en 2 pasos (TOTP) opcional para administradores.
+    // El secreto va cifrado (AES-256-GCM) y solo vive en el servidor:
+    // nunca en el estado sincronizado ni en respuestas al navegador.
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS usuarios_2fa (
+           usuario_id BIGINT UNSIGNED PRIMARY KEY,
+           secreto_cifrado TEXT NOT NULL,
+           activo TINYINT(1) NOT NULL DEFAULT 1,
+           ultimo_paso BIGINT NOT NULL DEFAULT 0,
+           creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+         ) ENGINE=InnoDB"
+    );
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS codigos_respaldo_2fa (
+           id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+           usuario_id BIGINT UNSIGNED NOT NULL,
+           codigo_hash CHAR(64) NOT NULL,
+           usado_en TIMESTAMP NULL,
+           INDEX idx_codigos_usuario (usuario_id, usado_en)
+         ) ENGINE=InnoDB"
+    );
     // Rol 'cajero' (antes 'facturista'); idempotente.
     try {
         $pdo->exec("ALTER TABLE usuarios MODIFY rol ENUM('admin','cajero','facturista') NOT NULL DEFAULT 'cajero'");
@@ -220,10 +431,11 @@ function asegurarSeguridad(PDO $pdo): void {
     try {
         $stmt = $pdo->prepare(
             "SELECT COUNT(*) FROM information_schema.TABLES
-             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('intentos_login','respaldos_estado')"
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN
+               ('intentos_login','respaldos_estado','usuarios_2fa','codigos_respaldo_2fa')"
         );
         $stmt->execute();
-        if ((int)$stmt->fetchColumn() < 2) crearTablasSeguridad($pdo);
+        if ((int)$stmt->fetchColumn() < 4) crearTablasSeguridad($pdo);
     } catch (Throwable $e) { /* no tumbar la operación principal */ }
 }
 function guardarRespaldo(PDO $pdo, ?string $datosJson, int $version, string $motivo, ?int $usuarioId): void {
@@ -746,6 +958,22 @@ try {
                 auditar($pdo, $u ? (int)$u['id'] : null, 'login_fallido', 'usuarios', ['correo' => $correo]);
                 errorJson('Correo o contraseña incorrectos.', 401);
             }
+            $fila2fa = fila2fa($pdo, (int)$u['id']);
+            if ($fila2fa && (int)$fila2fa['activo']) {
+                // Contraseña bien, falta el código: sesión pendiente de
+                // 5 minutos, sin usuario todavía, con id regenerado.
+                iniciarSesion();
+                session_regenerate_id(true);
+                $_SESSION = ['csrf' => bin2hex(random_bytes(32)),
+                             'pendiente_2fa' => [
+                                 'id' => (int)$u['id'], 'nombre' => $u['nombre'],
+                                 'correo' => $u['correo'], 'rol' => $u['rol'],
+                                 'expira' => time() + 300, 'intentos' => 0,
+                                 'claveIntento' => $claveIntento,
+                             ]];
+                auditar($pdo, (int)$u['id'], 'login_2fa_pendiente', 'usuarios');
+                responder(['ok' => true, 'requiere2fa' => true, 'csrf' => $_SESSION['csrf']]);
+            }
             $stmt = $pdo->prepare('DELETE FROM intentos_login WHERE clave_hash = ?');
             $stmt->execute([$claveIntento]);
             abrirSesionUsuario(['id' => (int)$u['id'], 'nombre' => $u['nombre'],
@@ -763,6 +991,200 @@ try {
             responder(['ok' => true]);
         }
 
+        case 'login_2fa': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            iniciarSesion();
+            $pendiente = $_SESSION['pendiente_2fa'] ?? null;
+            if (!is_array($pendiente) || time() > (int)($pendiente['expira'] ?? 0)) {
+                unset($_SESSION['pendiente_2fa']);
+                errorJson('El código venció. Inicia sesión otra vez.', 401);
+            }
+            $in = cuerpoJson();
+            $codigo = trim((string)($in['codigo'] ?? ''));
+            $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+            $claveIntento = hash('sha256', $pendiente['correo'] . '|' . $ip . '|2fa');
+            // Mismo bloqueo progresivo que la contraseña.
+            $stmt = $pdo->prepare(
+                'SELECT COUNT(*) AS n, MAX(creado_en) AS ultimo FROM intentos_login
+                 WHERE clave_hash = ? AND creado_en > (NOW() - INTERVAL 15 MINUTE)'
+            );
+            $stmt->execute([$claveIntento]);
+            $intentos = $stmt->fetch();
+            $fallos = (int)($intentos['n'] ?? 0);
+            if ($fallos >= 5 && $intentos['ultimo']) {
+                $espera = min(3600, 60 * (2 ** min(6, $fallos - 5)));
+                $restan = strtotime($intentos['ultimo']) + $espera - time();
+                if ($restan > 0) {
+                    auditar($pdo, (int)$pendiente['id'], 'login_2fa_bloqueado', 'usuarios');
+                    errorJson('Demasiados intentos. Espera ' . max(1, (int)ceil($restan / 60)) .
+                              ' minuto(s) e inténtalo otra vez.', 429);
+                }
+            }
+            if (!verificarCodigo2fa($pdo, $cfg, (int)$pendiente['id'], $codigo)) {
+                $stmt = $pdo->prepare(
+                    'INSERT INTO intentos_login (clave_hash, correo, ip) VALUES (?, ?, ?)'
+                );
+                $stmt->execute([$claveIntento, $pendiente['correo'], $ip]);
+                $_SESSION['pendiente_2fa']['intentos'] = (int)$pendiente['intentos'] + 1;
+                auditar($pdo, (int)$pendiente['id'], 'login_2fa_fallido', 'usuarios');
+                if ($_SESSION['pendiente_2fa']['intentos'] >= 5) {
+                    unset($_SESSION['pendiente_2fa']);
+                    errorJson('Demasiados códigos incorrectos. Inicia sesión otra vez.', 429);
+                }
+                errorJson('Código incorrecto. Revisa tu app autenticadora e inténtalo otra vez.', 401);
+            }
+            $stmt = $pdo->prepare('DELETE FROM intentos_login WHERE clave_hash IN (?, ?)');
+            $stmt->execute([$claveIntento, (string)($pendiente['claveIntento'] ?? '')]);
+            // abrirSesionUsuario regenera el id y renueva el CSRF.
+            abrirSesionUsuario(['id' => (int)$pendiente['id'], 'nombre' => $pendiente['nombre'],
+                                'correo' => $pendiente['correo'], 'rol' => $pendiente['rol']]);
+            auditar($pdo, (int)$pendiente['id'], 'login_2fa', 'usuarios');
+            responder(['ok' => true, 'usuario' => $_SESSION['usuario'], 'csrf' => $_SESSION['csrf']]);
+        }
+
+        case '2fa_estado': {
+            $u = exigirAdmin();
+            asegurarSeguridad($pdo);
+            $fila = fila2fa($pdo, (int)$u['id']);
+            $restantes = 0;
+            if ($fila && (int)$fila['activo']) {
+                $stmt = $pdo->prepare(
+                    'SELECT COUNT(*) FROM codigos_respaldo_2fa WHERE usuario_id = ? AND usado_en IS NULL'
+                );
+                $stmt->execute([(int)$u['id']]);
+                $restantes = (int)$stmt->fetchColumn();
+            }
+            responder(['ok' => true, 'activo' => (bool)($fila && (int)$fila['activo']),
+                       'codigosRestantes' => $restantes]);
+        }
+
+        case '2fa_iniciar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            $in = cuerpoJson();
+            // Confirmar contraseña para activar: una sesión abierta no basta.
+            $stmt = $pdo->prepare('SELECT clave_hash FROM usuarios WHERE id = ? AND activo = 1');
+            $stmt->execute([(int)$u['id']]);
+            $hash = $stmt->fetchColumn();
+            if ($hash === false || !password_verify((string)($in['clave'] ?? ''), (string)$hash)) {
+                errorJson('Contraseña incorrecta.', 401);
+            }
+            $fila = fila2fa($pdo, (int)$u['id']);
+            if ($fila && (int)$fila['activo']) {
+                errorJson('La verificación en 2 pasos ya está activa. Desactívala primero si quieres cambiarla.', 409);
+            }
+            $secreto = random_bytes(20);
+            iniciarSesion();
+            $_SESSION['alta_2fa'] = ['secreto' => cifrarSecreto2fa($cfg, $secreto), 'expira' => time() + 600];
+            $clave32 = base32Codificar($secreto);
+            $etiqueta = rawurlencode('Facturación Esteban:' . $u['correo']);
+            responder(['ok' => true, 'clave' => $clave32,
+                       'url' => 'otpauth://totp/' . $etiqueta .
+                                '?secret=' . $clave32 .
+                                '&issuer=' . rawurlencode('Facturación Esteban') .
+                                '&algorithm=SHA1&digits=6&period=30']);
+        }
+
+        case '2fa_confirmar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            iniciarSesion();
+            $alta = $_SESSION['alta_2fa'] ?? null;
+            if (!is_array($alta) || time() > (int)($alta['expira'] ?? 0)) {
+                unset($_SESSION['alta_2fa']);
+                errorJson('El alta venció. Empieza otra vez.', 401);
+            }
+            $in = cuerpoJson();
+            $secreto = descifrarSecreto2fa($cfg, (string)$alta['secreto']);
+            $paso = $secreto !== false
+                ? totpVerificar($secreto, (string)($in['codigo'] ?? ''), 0) : null;
+            if ($paso === null) {
+                errorJson('Código incorrecto. Revisa que la hora de tu teléfono esté en automático.', 401);
+            }
+            $stmt = $pdo->prepare(
+                'INSERT INTO usuarios_2fa (usuario_id, secreto_cifrado, activo, ultimo_paso)
+                 VALUES (?, ?, 1, ?)
+                 ON DUPLICATE KEY UPDATE secreto_cifrado = VALUES(secreto_cifrado),
+                     activo = 1, ultimo_paso = VALUES(ultimo_paso)'
+            );
+            $stmt->execute([(int)$u['id'], cifrarSecreto2fa($cfg, $secreto), $paso]);
+            unset($_SESSION['alta_2fa']);
+            $codigos = generarCodigosRespaldo($pdo, (int)$u['id']);
+            auditar($pdo, (int)$u['id'], '2fa_activar', 'usuarios');
+            responder(['ok' => true, 'activo' => true, 'codigosRespaldo' => $codigos]);
+        }
+
+        case '2fa_desactivar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            $in = cuerpoJson();
+            $stmt = $pdo->prepare('SELECT clave_hash FROM usuarios WHERE id = ? AND activo = 1');
+            $stmt->execute([(int)$u['id']]);
+            $hash = $stmt->fetchColumn();
+            if ($hash === false || !password_verify((string)($in['clave'] ?? ''), (string)$hash)) {
+                errorJson('Contraseña incorrecta.', 401);
+            }
+            if (!verificarCodigo2fa($pdo, $cfg, (int)$u['id'], (string)($in['codigo'] ?? ''))) {
+                errorJson('Código incorrecto. Para desactivar se necesita un código válido.', 401);
+            }
+            $stmt = $pdo->prepare('DELETE FROM usuarios_2fa WHERE usuario_id = ?');
+            $stmt->execute([(int)$u['id']]);
+            $stmt = $pdo->prepare('DELETE FROM codigos_respaldo_2fa WHERE usuario_id = ?');
+            $stmt->execute([(int)$u['id']]);
+            auditar($pdo, (int)$u['id'], '2fa_desactivar', 'usuarios');
+            responder(['ok' => true, 'activo' => false]);
+        }
+
+        case '2fa_codigos_nuevos': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            $in = cuerpoJson();
+            $fila = fila2fa($pdo, (int)$u['id']);
+            if (!$fila || !(int)$fila['activo']) {
+                errorJson('La verificación en 2 pasos no está activa.', 409);
+            }
+            if (!verificarCodigo2fa($pdo, $cfg, (int)$u['id'], (string)($in['codigo'] ?? ''))) {
+                errorJson('Código incorrecto.', 401);
+            }
+            $codigos = generarCodigosRespaldo($pdo, (int)$u['id']);
+            auditar($pdo, (int)$u['id'], '2fa_codigos_nuevos', 'usuarios');
+            responder(['ok' => true, 'codigosRespaldo' => $codigos]);
+        }
+
+        case '2fa_restablecer_admin': {
+            // Rescate: un administrador quita el 2 pasos de OTRO usuario
+            // que perdió su teléfono. Nunca el propio sin código.
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            asegurarSeguridad($pdo);
+            $in = cuerpoJson();
+            $id = (int)($in['id'] ?? 0);
+            if ($id === (int)$u['id']) {
+                errorJson('Tu propio 2 pasos se desactiva en Ajustes con tu código.', 422);
+            }
+            $stmt = $pdo->prepare('SELECT correo FROM usuarios WHERE id = ?');
+            $stmt->execute([$id]);
+            $correo = $stmt->fetchColumn();
+            if ($correo === false) errorJson('Usuario no encontrado.', 404);
+            $stmt = $pdo->prepare('DELETE FROM usuarios_2fa WHERE usuario_id = ?');
+            $stmt->execute([$id]);
+            $stmt = $pdo->prepare('DELETE FROM codigos_respaldo_2fa WHERE usuario_id = ?');
+            $stmt->execute([$id]);
+            auditar($pdo, (int)$u['id'], '2fa_restablecer_admin', 'usuarios', ['correo' => $correo]);
+            responder(['ok' => true]);
+        }
+
         case 'datos': {
             $u = exigirSesion();
             if (!tablasListas($pdo)) instalar($pdo);
@@ -770,9 +1192,11 @@ try {
                 $stmt = $pdo->prepare('SELECT datos, version FROM estado_app WHERE id = 1');
                 $stmt->execute();
                 $fila = $stmt->fetch();
+                $estado = $fila && $fila['datos'] !== null ? json_decode($fila['datos'], true) : null;
+                if (is_array($estado) && !esAdmin($u)) $estado = ocultarCostos($estado);
                 responder([
                     'ok' => true,
-                    'datos' => $fila && $fila['datos'] !== null ? json_decode($fila['datos'], true) : null,
+                    'datos' => $estado,
                     'version' => $fila ? (int)$fila['version'] : 0,
                 ]);
             }
@@ -780,6 +1204,7 @@ try {
                 exigirCsrf();
                 $in = cuerpoJson();
                 if (!isset($in['datos']) || !is_array($in['datos'])) errorJson('Faltan los datos.');
+                $in['datos'] = quitarSecretosEstado($in['datos']);
                 validarDatos($in['datos']);
                 validarTamanos($in['datos']);
                 asegurarSeguridad($pdo);
@@ -796,6 +1221,7 @@ try {
                 $estadoActual = $filaActual && $filaActual['datos'] !== null
                     ? json_decode($filaActual['datos'], true) : null;
                 if (is_array($estadoActual)) {
+                    if (!esAdmin($u)) $in['datos'] = restaurarCostos($estadoActual, $in['datos']);
                     validarPermisosEstado($estadoActual, $in['datos'], $u);
                 } elseif (!esAdmin($u)) {
                     $pdo->rollBack();
@@ -825,7 +1251,7 @@ try {
 
         case 'entidad': {
             // Lectura por entidad desde el estado sincronizado.
-            exigirSesion();
+            $u = exigirSesion();
             $nombre = (string)($_GET['nombre'] ?? '');
             $permitidas = ['sucursales','clientes','productos','cuentas','ventas',
                            'facturas','abonos','cotizaciones','devoluciones',
@@ -835,6 +1261,7 @@ try {
             $stmt->execute();
             $fila = $stmt->fetch();
             $estado = $fila && $fila['datos'] !== null ? json_decode($fila['datos'], true) : null;
+            if (is_array($estado) && !esAdmin($u)) $estado = ocultarCostos($estado);
             responder(['ok' => true, 'entidad' => $nombre,
                        'items' => $estado[$nombre] ?? [],
                        'version' => $fila ? (int)$fila['version'] : 0]);
@@ -953,11 +1380,15 @@ try {
             exigirAdmin();
             asegurarSeguridad($pdo);
             $stmt = $pdo->prepare(
-                'SELECT id, nombre, correo, rol, activo, creado_en FROM usuarios ORDER BY id'
+                'SELECT u.id, u.nombre, u.correo, u.rol, u.activo, u.creado_en,
+                        (SELECT COUNT(*) FROM usuarios_2fa t
+                         WHERE t.usuario_id = u.id AND t.activo = 1) AS tiene_2fa
+                 FROM usuarios u ORDER BY u.id'
             );
             $stmt->execute();
             $lista = array_map(function ($x) {
                 $x['id'] = (int)$x['id']; $x['activo'] = (int)$x['activo'];
+                $x['tiene2fa'] = (int)($x['tiene_2fa'] ?? 0) > 0; unset($x['tiene_2fa']);
                 $x['rol'] = rolNormalizado($x['rol']);
                 return $x;
             }, $stmt->fetchAll());
