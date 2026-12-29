@@ -482,3 +482,6 @@ fuera de `public_html` creándose en paralelo, formato
   catálogo ni ajustes), elemento ausente se salta, cierra solo con
   Saltar/Terminar/tache. Pruebas: node --check OK, gradient=0, onclick
   completos, simulación admin 14 / cajero 12. No subido a GitHub.
+- Botón fijo 🧭 Tour con margen seguro del borde derecho: 24px + safe-area
+  en PC y 18px + safe-area en móvil, sin tapar dock ni barra de cobro.
+  Pruebas: node --check OK, gradient=0. No subido a GitHub.

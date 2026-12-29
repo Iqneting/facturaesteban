@@ -1080,7 +1080,7 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   }
 
   /* ===== Tour guiado 🧭 con Buri 🐒 ===== */
-  .btn-tour-fijo{position:fixed;right:16px;bottom:104px;z-index:46;
+  .btn-tour-fijo{position:fixed;right:calc(24px + env(safe-area-inset-right));bottom:104px;z-index:46;
     display:flex;align-items:center;gap:8px;min-height:56px;padding:12px 20px;
     background:var(--azul);color:#fff;border:2px solid #fff;border-radius:999px;
     font-size:17px;font-weight:900;box-shadow:0 14px 32px rgba(23,100,165,.40);
@@ -1090,7 +1090,7 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   .btn-tour-fijo .mono{font-size:24px;line-height:1}
   body[data-vista="vender"] .btn-tour-fijo{bottom:212px}
   @media(max-width:720px){
-    .btn-tour-fijo{right:12px;bottom:calc(92px + env(safe-area-inset-bottom));
+    .btn-tour-fijo{right:calc(18px + env(safe-area-inset-right));bottom:calc(92px + env(safe-area-inset-bottom));
       min-height:56px;padding:11px 17px;font-size:16px}
     body[data-vista="vender"] .btn-tour-fijo{bottom:calc(182px + env(safe-area-inset-bottom))}
   }
