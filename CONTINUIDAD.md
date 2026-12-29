@@ -132,3 +132,15 @@ niño de 10 años pueda facturar». Se rediseñó solo la experiencia en
 - No probado: navegador real ni PHP en servidor. Sigue DEMO sin timbrar.
   Pendiente: subir a GitHub (lo hace el agente principal con aprobación)
   y verificar en vivo en factura.iqnetinglab.site.
+- **Premium + pie fijo (2026-12-28)**: diseño elevado tipo Silicon Valley
+  (sombras en capas, borde con luz, radios 26-32, iconos con degradado y
+  brillo, precio protagonista con tracking fino, meta/stock e IVA como
+  pill, en-carrito/seleccionada con anillo verde y glow, barra COBRAR de
+  cristal con blur, pasos refinados, fondo con atmósfera sutil; aplicado
+  a producto, elección Cobrar/Facturar, hero VENDER, e-ticket y factura).
+  Modales: botón principal siempre visible sin scroll — pie fijo sticky
+  de cristal (`.pie-modal` en Cobrar/Facturar/e-ticket y `.modal
+  .acciones` en el resto), errores dentro del pie, safe-area, impresión
+  sin sticky. Sin cambios de lógica/textos/onclick. Probado:
+  `node --check` OK, llaves CSS balanceadas, sin
+  `alert()`/`confirm()`/`<select>`. No subido a GitHub en este ajuste.

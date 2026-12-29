@@ -374,11 +374,186 @@ header('X-Content-Type-Options: nosniff');
   .btn-terminar{width:100%;background:#eef2f7;color:var(--azul);border-radius:22px;padding:20px 16px;
     font-size:21px;font-weight:900;margin-top:11px}
   .resumen-linea{text-align:center;color:var(--suave);font-weight:700;margin-top:10px;font-size:14px}
+
+  /* ===== Premium Silicon Valley + pie fijo en modales ===== */
+  :root{
+    --sombra-suave:0 1px 2px rgba(15,23,42,.04),0 4px 12px rgba(15,76,126,.05),0 16px 36px rgba(15,76,126,.07);
+    --sombra-alta:0 2px 4px rgba(15,23,42,.05),0 10px 24px rgba(15,76,126,.09),0 28px 56px rgba(15,76,126,.13);
+    --luz:inset 0 1px 0 rgba(255,255,255,.9);
+    --borde-fino:rgba(15,76,126,.10);
+  }
+  body{background:
+    radial-gradient(900px 480px at 85% -120px,rgba(23,100,165,.10),transparent 60%),
+    radial-gradient(760px 420px at -160px 18%,rgba(30,158,106,.08),transparent 60%),
+    linear-gradient(180deg,#f7fafc 0%,#eef4f9 100%);
+    background-attachment:fixed;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  h1,h2,h3,.principal{letter-spacing:-.025em}
+  .logo{border-radius:16px;box-shadow:0 12px 26px rgba(23,100,165,.34),var(--luz)}
+  .badge{background:rgba(255,246,224,.85);border:1px solid rgba(183,121,31,.22);
+    box-shadow:var(--sombra-suave);backdrop-filter:blur(8px)}
+
+  /* Tarjetas base premium */
+  .card,.item,.panel,.vacio,.producto,.opcion,.tarjeta-cliente{
+    background:linear-gradient(180deg,#ffffff 0%,#fbfdff 100%);
+    border:1px solid var(--borde-fino);border-radius:26px;
+    box-shadow:var(--sombra-suave),var(--luz)}
+  .grid .card{padding:18px}
+  .grid .card .icono{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;
+    background:linear-gradient(145deg,#eaf3fa,#d8eaf7);box-shadow:var(--luz),0 6px 14px rgba(23,100,165,.12)}
+  .grid .card .num{letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+  .avatar{background:linear-gradient(145deg,#eaf3fa,#d3e7f5);border-radius:18px;
+    box-shadow:var(--luz),0 6px 14px rgba(23,100,165,.12)}
+  .importe{letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+  .estado{border:1px solid rgba(15,23,42,.06)}
+  .buscar{border:1px solid var(--borde-fino);border-radius:18px;box-shadow:var(--sombra-suave),var(--luz)}
+  .chip{border:1px solid var(--borde-fino);box-shadow:0 1px 2px rgba(15,23,42,.04),var(--luz)}
+  .chip.sel{background:linear-gradient(145deg,#1d7cc4,#1764A5);border-color:transparent;
+    box-shadow:0 10px 22px rgba(23,100,165,.30),var(--luz)}
+  input.campo,textarea.campo{border:1px solid var(--borde-fino);border-radius:16px;
+    box-shadow:inset 0 1px 3px rgba(15,23,42,.05)}
+  .btn{background:linear-gradient(145deg,#1d7cc4,#1764A5 60%,#12598f);
+    box-shadow:0 10px 22px rgba(23,100,165,.28),var(--luz);border-radius:16px}
+  .btn.verde{background:linear-gradient(145deg,#27b57a,#1e9e6a 60%,#17855a);
+    box-shadow:0 10px 22px rgba(30,158,106,.30),var(--luz)}
+  .btn.sec{background:rgba(255,255,255,.9);border:1px solid var(--borde-fino);
+    box-shadow:var(--sombra-suave),var(--luz)}
+  .btn.rojo{box-shadow:var(--sombra-suave),var(--luz)}
+
+  /* Hero VENDER: app millonaria */
+  .hero-vender{border-radius:32px;padding:24px;border:1px solid rgba(255,255,255,.18);
+    background:
+      radial-gradient(520px 260px at 92% -60px,rgba(126,226,176,.38),transparent 62%),
+      radial-gradient(460px 300px at -80px 115%,rgba(66,133,244,.42),transparent 62%),
+      linear-gradient(140deg,#1e82cf 0%,#1764A5 52%,#0c4470 100%);
+    box-shadow:0 24px 52px rgba(15,76,126,.34),0 4px 14px rgba(15,76,126,.20),inset 0 1px 0 rgba(255,255,255,.35)}
+  .hero-vender>*{position:relative;z-index:1}
+  .hero-vender .monto{letter-spacing:-.05em;font-variant-numeric:tabular-nums;
+    text-shadow:0 2px 18px rgba(0,0,0,.18)}
+  .btn-vender{background:linear-gradient(160deg,#2ec27f,#1e9e6a 55%,#147a50);border-radius:24px;
+    box-shadow:0 18px 38px rgba(10,90,55,.42),inset 0 1px 0 rgba(255,255,255,.45),
+      inset 0 -2px 0 rgba(0,0,0,.12);letter-spacing:-.02em}
+  .btn-vender:active{transform:scale(.975)}
+
+  /* Tarjetas de producto POS */
+  .producto{border-radius:28px;padding:18px;min-height:176px;
+    transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .25s ease,border-color .2s ease}
+  .producto:active{transform:scale(.978)}
+  .producto .icono-pos{width:58px;height:58px;border-radius:19px;position:relative;overflow:hidden;
+    box-shadow:0 12px 24px rgba(15,23,42,.20),inset 0 1px 0 rgba(255,255,255,.45),
+      inset 0 -10px 18px rgba(0,0,0,.16)}
+  .producto .icono-pos::after{content:"";position:absolute;inset:0;
+    background:linear-gradient(160deg,rgba(255,255,255,.38),transparent 46%)}
+  .producto .nombre{font-size:17px;letter-spacing:-.02em;line-height:1.22}
+  .producto .meta{align-self:flex-start;display:inline-block;background:#eef4f9;color:#4b6b84;
+    border:1px solid rgba(23,100,165,.08);border-radius:999px;padding:4px 10px;
+    font-size:11.5px;font-weight:800;letter-spacing:.01em;margin-top:7px}
+  .producto .precio{font-size:33px;letter-spacing:-.05em;font-variant-numeric:tabular-nums;line-height:1.05}
+  .producto .agregar{background:linear-gradient(145deg,#eaf3fa,#dceefb);border:1px solid rgba(23,100,165,.12);
+    border-radius:16px;box-shadow:var(--luz)}
+  .producto.en-carrito{border-color:transparent;background:linear-gradient(180deg,#fbfffc,#f2fbf6);
+    box-shadow:0 0 0 2.5px var(--verde),0 18px 40px rgba(30,158,106,.20),var(--luz)}
+  .producto .cant-grande{background:linear-gradient(150deg,#2ec27f,#17855a);
+    box-shadow:0 12px 26px rgba(30,158,106,.45),inset 0 1px 0 rgba(255,255,255,.45)}
+  .producto .cantidad button{background:linear-gradient(145deg,#eaf3fa,#d8eaf7);
+    box-shadow:var(--luz),0 6px 14px rgba(23,100,165,.14);border-radius:17px}
+  .producto .cantidad .valor{font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+  @media(hover:hover){
+    .producto:hover,.grid .card:hover,.item:hover{transform:translateY(-5px);box-shadow:var(--sombra-alta),var(--luz)}
+    .producto.en-carrito:hover{box-shadow:0 0 0 2.5px var(--verde),0 24px 48px rgba(30,158,106,.24),var(--luz)}
+    .opcion:hover{transform:translateY(-3px);box-shadow:var(--sombra-alta),var(--luz)}
+  }
+
+  /* Barra inferior de cristal */
+  .barra-cobro .fila-barra,.barra-cobro .detalle-carrito{
+    background:rgba(255,255,255,.84);backdrop-filter:blur(18px) saturate(1.5);
+    -webkit-backdrop-filter:blur(18px) saturate(1.5);
+    border:1px solid rgba(255,255,255,.75);border-radius:28px;
+    box-shadow:0 24px 52px rgba(15,23,42,.20),0 4px 14px rgba(15,76,126,.10),var(--luz)}
+  .barra-cobro .total-barra .cifra{letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+  .btn-cobrar{background:linear-gradient(160deg,#2ec27f,#1e9e6a 55%,#147a50);border-radius:21px;
+    box-shadow:0 16px 34px rgba(30,158,106,.42),inset 0 1px 0 rgba(255,255,255,.45),
+      inset 0 -2px 0 rgba(0,0,0,.12);letter-spacing:-.01em}
+  .btn-detalle{background:rgba(234,243,250,.9);border:1px solid rgba(23,100,165,.12);box-shadow:var(--luz)}
+  .nav-movil{background:rgba(255,255,255,.86);backdrop-filter:blur(18px) saturate(1.5);
+    -webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid rgba(255,255,255,.75);
+    box-shadow:0 20px 44px rgba(15,23,42,.18),var(--luz)}
+  .nav-movil button.activa{background:linear-gradient(145deg,#1d7cc4,#1764A5)}
+
+  /* Pasos 1-2-3 refinados */
+  .pasos{background:rgba(255,255,255,.72);border:1px solid var(--borde-fino);border-radius:999px;
+    padding:7px 14px 7px 7px;box-shadow:var(--sombra-suave),var(--luz);backdrop-filter:blur(10px)}
+  .paso .bola{background:linear-gradient(145deg,#eef2f7,#dde6ef);box-shadow:var(--luz)}
+  .paso.activo .bola{background:linear-gradient(145deg,#1d7cc4,#12598f);
+    box-shadow:0 10px 22px rgba(23,100,165,.38),inset 0 1px 0 rgba(255,255,255,.4)}
+  .paso.hecho .bola{background:linear-gradient(145deg,#2ec27f,#17855a);
+    box-shadow:0 10px 22px rgba(30,158,106,.34),inset 0 1px 0 rgba(255,255,255,.4)}
+  .pasos .raya{background:#dde6ef}
+  .pasos .raya.hecha{background:linear-gradient(90deg,#2ec27f,#1e9e6a)}
+
+  /* Cobrar / Facturar: elección premium */
+  .total-gigante{background:linear-gradient(160deg,#eefaf3,#dcf3e7);border:1px solid rgba(30,158,106,.18);
+    border-radius:28px;box-shadow:var(--sombra-suave),var(--luz)}
+  .total-gigante .cifra{letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+  .opcion{border-radius:26px;padding:20px 12px}
+  .opcion .ic{width:60px;height:60px;margin:0 auto 9px;border-radius:20px;display:grid;place-items:center;
+    background:linear-gradient(145deg,#eef4f9,#ddeaf4);box-shadow:var(--luz),0 8px 18px rgba(23,100,165,.12)}
+  .opcion.sel{border-color:transparent;background:linear-gradient(180deg,#fbfffc,#effaf3);
+    box-shadow:0 0 0 2.5px var(--verde),0 18px 38px rgba(30,158,106,.20),var(--luz)}
+  .opcion.sel .ic{background:linear-gradient(145deg,#dcf3e7,#bde8d2)}
+  .tarjeta-cliente{border-radius:24px}
+  .tarjeta-cliente .ic{width:52px;height:52px;border-radius:17px;display:grid;place-items:center;
+    background:linear-gradient(145deg,#eaf3fa,#d8eaf7);box-shadow:var(--luz)}
+  .btn-mas{background:rgba(238,244,249,.9);border:1px solid var(--borde-fino);border-radius:18px;
+    box-shadow:var(--sombra-suave),var(--luz)}
+  .btn-gigante{background:linear-gradient(160deg,#2ec27f,#1e9e6a 55%,#147a50);border-radius:24px;
+    box-shadow:0 18px 38px rgba(30,158,106,.40),inset 0 1px 0 rgba(255,255,255,.45),
+      inset 0 -2px 0 rgba(0,0,0,.12);letter-spacing:-.01em}
+  .btn-volver,.btn-terminar{background:rgba(255,255,255,.92);border:1px solid var(--borde-fino);
+    border-radius:20px;box-shadow:var(--sombra-suave),var(--luz)}
+  .btn-terminar{background:linear-gradient(145deg,#eef4f9,#e0ecf5)}
+
+  /* Modal premium + pie fijo siempre visible */
+  .fondo-modal{background:rgba(10,25,40,.48);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .modal{border-radius:32px 32px 0 0;padding:26px 26px 0;max-height:94dvh;
+    box-shadow:0 32px 80px rgba(8,30,50,.35),var(--luz);border:1px solid rgba(255,255,255,.6)}
+  @media(min-width:700px){.modal{border-radius:32px}}
+  .modal h3{letter-spacing:-.03em}
+  .pie-modal,.modal .acciones{position:sticky;bottom:0;z-index:6;
+    margin:18px -26px 0;padding:14px 26px calc(16px + env(safe-area-inset-bottom));
+    background:rgba(255,255,255,.92);backdrop-filter:blur(16px) saturate(1.4);
+    -webkit-backdrop-filter:blur(16px) saturate(1.4);
+    border-top:1px solid rgba(15,76,126,.10);
+    box-shadow:0 -16px 36px rgba(15,76,126,.13)}
+  .pie-modal .btn-gigante{margin-top:0}
+  .pie-modal .aviso{margin:0 0 12px}
+  .modal .acciones .btn{min-width:130px}
+
+  /* E-ticket y factura premium */
+  .ticket{border:1.5px dashed rgba(23,100,165,.35);border-radius:28px;
+    background:linear-gradient(180deg,#ffffff,#f0f7fc);
+    box-shadow:var(--sombra-alta),var(--luz)}
+  .factura-doc{border:1px solid var(--borde-fino);border-radius:26px;
+    box-shadow:var(--sombra-suave),var(--luz)}
+  .factura-doc h4{letter-spacing:.02em}
+  .ok,.aviso{border-radius:18px;border:1px solid rgba(15,23,42,.05);box-shadow:var(--luz)}
+  .totales{background:linear-gradient(180deg,#f4f8fb,#edf3f8);border:1px solid var(--borde-fino);
+    border-radius:20px}
+  @media(max-width:560px){
+    .modal{padding:22px 18px 0}
+    .pie-modal,.modal .acciones{margin:16px -18px 0;padding:12px 18px calc(14px + env(safe-area-inset-bottom))}
+    .producto{min-height:166px;padding:15px}
+    .producto .precio{font-size:29px}
+    .hero-vender{padding:20px;border-radius:28px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .producto:hover,.opcion:hover,.grid .card:hover,.item:hover{transform:none}
+  }
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
     .fondo-modal{position:static;display:block;background:#fff}
-    .modal{max-height:none;overflow:visible;width:100%;padding:0;opacity:1;transform:none}
+    .modal{max-height:none;overflow:visible;width:100%;padding:0;opacity:1;transform:none;box-shadow:none;border:0}
+    .pie-modal,.modal .acciones{position:static;box-shadow:none;background:#fff;backdrop-filter:none}
     #confeti,.punto-vuelo{display:none!important}
   }
 </style>
@@ -955,9 +1130,9 @@ function pintarPago(){
       </div>
       <div class="totales" id="totalesPago">${htmlTotalesVenta(t,cambio)}</div>
     </div>`:`<div id="totalesPago" style="display:none"></div>`}
-    <div id="errorPago"></div>
+    <div class="pie-modal no-imprimir"><div id="errorPago"></div>
     <button class="btn-gigante" onclick="realizarVenta()">✅ REALIZAR VENTA</button>
-    <button class="btn-volver" onclick="cerrarModal()">← Volver</button>`);
+    <button class="btn-volver" onclick="cerrarModal()">← Volver</button></div>`);
 }
 function htmlTotalesVenta(t,cambio){
   return `<div class="r"><span>Subtotal</span><span>${dinero(t.subtotal)}</span></div>
@@ -1033,7 +1208,7 @@ function abrirEticket(ventaId,recien){
     <div class="detalle">${esc(v.clienteNombre||"Público en general")} · ${esc(v.fecha)} · QR de demostración</div>
     </div>
     </div>
-    <div class="no-imprimir">
+    <div class="no-imprimir pie-modal">
       ${v.estado!=="cancelada"&&!v.facturada?
         `<button class="btn-gigante" onclick="abrirFacturar('${v.id}')">🧾 FACTURAR</button>`:""}
       ${v.facturada&&v.facturaId?
@@ -1238,9 +1413,9 @@ function pintarFacturar(){
       ${campoFacturar("Notas (opcional)","notas")}
       ${campoFacturar("Folio fiscal sustituido (opcional)","folioSustituido")}
     </div>`:""}
-    <div id="errorFacturar"></div>
+    <div class="pie-modal no-imprimir"><div id="errorFacturar"></div>
     <button class="btn-gigante" onclick="generarFactura()">🧾 GENERAR FACTURA</button>
-    <button class="btn-volver" onclick="cerrarModal();ir('ventas')">Omitir por ahora</button>`);
+    <button class="btn-volver" onclick="cerrarModal();ir('ventas')">Omitir por ahora</button></div>`);
 }
 function generarFactura(){
   const v=ventaDe(facturarEstado.ventaId);
