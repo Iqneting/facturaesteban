@@ -10,6 +10,17 @@ Options -Indexes
   Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()"
   Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
   Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" "expr=%{HTTPS} == 'on'"
+  # La app y su API nunca se cachean (ni navegador ni Hostinger/CDN):
+  # una corrección de seguridad debe llegar de inmediato.
+  <FilesMatch "^(index|api)\.php$">
+    Header always set Cache-Control "no-store, no-cache, must-revalidate, max-age=0"
+    Header always set Pragma "no-cache"
+    Header always set Expires "0"
+  </FilesMatch>
+  # El service worker tampoco: así el navegador detecta la versión nueva.
+  <FilesMatch "^sw\.js$">
+    Header always set Cache-Control "no-cache, must-revalidate, max-age=0"
+  </FilesMatch>
 </IfModule>
 
 # No servir configuración, documentación, esquema, certificados ni respaldos.

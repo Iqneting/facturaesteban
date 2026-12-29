@@ -1,28 +1,35 @@
-/* App instalable: guarda la pantalla para abrir rápido.
-   Los datos siempre se piden al servidor (api.php nunca se cachea). */
-const CACHE = "facturacion-esteban-v1";
-const ARCHIVOS = ["./", "./index.php", "./manifest.webmanifest", "./icono.svg"];
+/* App instalable: solo se cachean icono y manifiesto.
+   La pantalla (index.php), la navegación y api.php NUNCA se cachean:
+   siempre se piden frescos al servidor, para que una corrección de
+   seguridad llegue de inmediato y nunca se sirva una versión vieja. */
+const CACHE = "facturacion-esteban-v2";
+const ESTATICOS = ["./manifest.webmanifest", "./icono.svg"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(ESTATICOS))
+      .then(() => self.skipWaiting())
+  );
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((claves) => Promise.all(claves.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((claves) => Promise.all(claves.map((k) => caches.delete(k))))
+      .then(() => caches.open(CACHE).then((c) => c.addAll(ESTATICOS)))
       .then(() => self.clients.claim())
   );
 });
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.pathname.endsWith("api.php")) return;
-  e.respondWith(
-    fetch(e.request)
-      .then((r) => {
-        const copia = r.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copia));
-        return r;
-      })
-      .catch(() => caches.match(e.request).then((r) => r || caches.match("./index.php")))
-  );
+  const esEstatico = ESTATICOS.some((p) => url.pathname.endsWith(p.replace("./", "/")));
+  if (e.request.method === "GET" && esEstatico) {
+    e.respondWith(
+      caches.match(e.request).then((r) => r || fetch(e.request))
+    );
+    return;
+  }
+  /* Navegación, index.php, api.php y todo lo demás: red siempre,
+     sin pasar por la caché HTTP del navegador. */
+  e.respondWith(fetch(e.request, { cache: "no-store" }));
 });

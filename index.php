@@ -5,6 +5,10 @@
 // Todavía NO timbra ante el SAT: falta conectar PAC, datos fiscales y CSD.
 // Los datos se guardan en localStorage del navegador, solo para validar.
 header('Content-Type: text/html; charset=utf-8');
+// La pantalla nunca se cachea: una corrección de seguridad debe llegar ya.
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+header('Expires: 0');
 header('X-Content-Type-Options: nosniff');
 // CSP: la app es un solo archivo con script/estilos inline y onclick, por eso
 // 'unsafe-inline' en script/style; todo lo demás queda cerrado a 'self'.
@@ -3745,7 +3749,7 @@ async function api(accion,opciones){
     method:opciones.method||"GET",
     headers:{"Content-Type":"application/json","X-CSRF":backend.csrf||""},
     body:opciones.body?JSON.stringify(opciones.body):undefined,
-    credentials:"same-origin"
+    credentials:"same-origin",cache:"no-store"
   });
   let j=null;try{j=await r.json();}catch(e){}
   if(r.status===401&&backend.activo&&
@@ -5409,8 +5413,19 @@ window.addEventListener("resize",()=>{
   if(paso&&paso.sel){const el=document.querySelector(paso.sel);if(el)posicionarTour(el);}
 });
 
-if("serviceWorker" in navigator&&location.protocol==="https:")
-  navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator&&location.protocol==="https:"){
+  /* Si llega una versión nueva del service worker, recargar una sola vez
+     para que la corrección se aplique de inmediato (sin bucles). */
+  let yaRecargo=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    const ultima=+sessionStorage.getItem("sw-recarga")||0;
+    if(yaRecargo||Date.now()-ultima<15000)return;
+    yaRecargo=true;sessionStorage.setItem("sw-recarga",String(Date.now()));
+    location.reload();
+  });
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"})
+    .then(reg=>reg.update()).catch(()=>{});
+}
 
 /* La app nace bloqueada (body.bloqueado): no se pinta ningún dato del
    negocio hasta confirmar sesión válida o demo sin servidor. */

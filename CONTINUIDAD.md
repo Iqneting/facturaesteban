@@ -558,3 +558,17 @@ fuera de `public_html` creándose en paralelo, formato
   bloqueado, sin conexión solo reintentar, modal normal con tache).
   Falta prueba en vivo tras desplegar: recargar sin sesión, cerrar
   login, salir y recargar. No subido a GitHub.
+- 2026-12-28 noche: la puerta de seguridad no llegaba al Chrome de
+  Guillermo (seguía login viejo con tache). Diagnóstico: el código local
+  sí trae body.bloqueado y login sin tache; el problema era caché:
+  sw.js v1 cacheaba ./ e index.php y index.php no mandaba Cache-Control,
+  así que navegador/Hostinger podían servir la versión vieja. Corrección:
+  sw.js v2 solo cachea icono/manifiesto, navegación/index/api siempre red
+  con cache no-store, borra todas las cachés viejas al activar,
+  skipWaiting/clients.claim; index.php y api.php con Cache-Control
+  no-store/no-cache + Pragma/Expires, .htaccess igual para index/api y
+  sw.js no-cache; registro con updateViaCache none + update() y recarga
+  única al cambiar de controlador; fetch a api.php con cache no-store.
+  Pruebas: node --check sw.js y JS de index OK, gradient=0. No subido a
+  GitHub; tras desplegar, verificar en Chrome que entra la versión nueva
+  (login sin tache) sin borrar caché a mano.
