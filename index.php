@@ -666,14 +666,22 @@ header('X-Content-Type-Options: nosniff');
     border-radius:15px;display:grid;place-items:center}
   #sec-vender .chips{margin:0 0 8px;padding-bottom:4px}
   #sec-vender .chip{padding:7px 12px}
-  #sec-vender .productos{flex:1 1 auto;min-height:0;max-height:none;
+  #sec-vender .productos{flex:1 1 auto;min-height:0;max-height:none;align-content:start;
     overflow-y:auto;padding:2px 2px 16px;scroll-padding-bottom:16px}
-  #sec-vender .producto{min-height:178px}
-  #sec-vender .producto .cabecera-pos{padding:14px 10px 10px}
-  #sec-vender .producto .emoji-pos{font-size:48px}
-  #sec-vender .producto .cuerpo-pos{padding:11px 13px 12px}
-  #sec-vender .producto .precio{font-size:29px}
-  #sec-vender .producto .agregar{padding:11px;margin-top:7px}
+  /* Tarjeta POS compacta: la primera fila cabe completa con Agregar,
+     sin scroll, aun con chip de stock bajo. */
+  #sec-vender .producto{min-height:0}
+  #sec-vender .producto .cabecera-pos{padding:10px 10px 7px}
+  #sec-vender .producto .emoji-pos{font-size:44px}
+  #sec-vender .producto .cuerpo-pos{padding:9px 13px 11px}
+  #sec-vender .producto .nombre{font-size:15.5px;line-height:1.15}
+  #sec-vender .producto .pills{flex-wrap:nowrap;overflow:hidden;gap:5px;margin-top:6px}
+  #sec-vender .producto .pill{padding:3px 8px;font-size:10.5px;white-space:nowrap}
+  #sec-vender .producto .pill:first-child{display:none}
+  #sec-vender .producto .precio{font-size:27px;padding-top:5px}
+  #sec-vender .producto .agregar{padding:9px;margin-top:5px;font-size:15.5px}
+  #sec-vender .producto .cantidad{margin-top:5px}
+  #sec-vender .producto .cantidad button{width:44px;height:44px}
   #sec-vender .pista-scroll{position:relative;z-index:3;flex:0 0 auto;
     margin:-40px auto 4px;pointer-events:none}
   .barra-cobro .fila-barra{padding:10px}
@@ -683,9 +691,12 @@ header('X-Content-Type-Options: nosniff');
     body[data-vista="vender"] .app{padding:10px 12px 8px}
     /* Móvil: barra bottom 92 (sobre la nav) + fila ~74 + margen 12 = 178 */
     #sec-vender.activa{padding-bottom:178px}
-    #sec-vender .producto{min-height:168px}
-    #sec-vender .producto .emoji-pos{font-size:42px}
-    #sec-vender .producto .precio{font-size:26px}
+    #sec-vender .producto{min-height:0}
+    #sec-vender .producto .cabecera-pos{padding:8px 8px 6px}
+    #sec-vender .producto .emoji-pos{font-size:38px}
+    #sec-vender .producto .cuerpo-pos{padding:8px 11px 10px}
+    #sec-vender .producto .precio{font-size:24px}
+    #sec-vender .producto .agregar{padding:8px;font-size:14.5px}
     .barra-cobro .total-barra .cifra{font-size:25px}
     .btn-cobrar{padding:15px 16px;font-size:19px}
   }

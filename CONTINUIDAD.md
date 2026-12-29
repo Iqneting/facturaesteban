@@ -261,3 +261,8 @@ láminas de `Facturación AIZU.pptx` (texto + imágenes) contra el sistema.
   padding inferior interno para que ni la primera ni la última fila queden
   tapadas; fuera los cálculos calc(100dvh - 378px/486px). Probado:
   `node --check` OK, grep `gradient`=0. No subido a GitHub.
+- Tarjeta POS del paso 1 compactada (cabecera/emoji/paddings menores, pills en
+  una sola fila sin la de tipo, precio y Agregar más bajos, sin min-height)
+  para que la primera fila se vea completa con «＋ Agregar» sin scroll en
+  escritorio y móvil, aun con chip «⚠️ Quedan N». Probado: `node --check` OK,
+  grep `gradient`=0. No subido a GitHub.
