@@ -533,3 +533,28 @@ fuera de `public_html` creándose en paralelo, formato
   entidad (sin cambios/altas/edición/borrado/config) y simulación de
   migración descomponer→reconstruir con hash idéntico. Sin PHP local:
   falta prueba en vivo en Hostinger (plan en README). No subido a GitHub.
+- FALLA DE SEGURIDAD corregida (Guillermo: «me pide iniciar sesion basta
+  con cerrar el tache y listo me deja entrar sin nada»): puerta de
+  seguridad en index.php. La app nace bloqueada (body.bloqueado) y no
+  pinta ni opera ningún dato del negocio hasta confirmar sesión válida
+  o demo sin servidor. Login y 2FA sin tache (excepción de seguridad
+  documentada; el resto de modales sigue solo con tache ✕) y detrás
+  solo pantalla bloqueada con botón 🔐 ENTRAR: cerrar el login jamás
+  entra. Decisión pura decidirAccesoServidor: servidor configurado sin
+  sesión = login bloqueado; BD/servidor caído o config retirada con
+  uso previo del servidor (marca factura-servidor-conectado) = pantalla
+  sin conexión con 🔄 REINTENTAR, nunca demo ni datos de localStorage;
+  demo local solo si api.php confirma que no hay configuración (o
+  archivo/localhost sin servidor previo), etiquetado «🧪 Demo · solo en
+  este equipo». Crear administrador solo si no hay usuarios (servidor
+  ya lo exigía con 409). 2FA pendiente bloqueado igual. Salir invalida
+  en servidor, bloquea, borra datos del negocio de memoria/localStorage
+  y, si no hubo red, marca salida pendiente para cerrar esa sesión al
+  volver antes de entrar. Sesión vencida en pleno uso (401) bloquea de
+  inmediato. Guardas en ir/guardar/tour/oferta/modales mientras está
+  bloqueado. Pruebas: node --check OK, gradient=0, 133 onclick sin
+  faltantes, simulación de 10 estados de acceso y simulación DOM 6/6
+  (login/2FA sin tache, cerrar no entra, modales de negocio no abren
+  bloqueado, sin conexión solo reintentar, modal normal con tache).
+  Falta prueba en vivo tras desplegar: recargar sin sesión, cerrar
+  login, salir y recargar. No subido a GitHub.

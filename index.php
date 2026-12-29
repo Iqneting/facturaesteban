@@ -1139,8 +1139,21 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     .tour-foco,.tour-flecha,.tour-tarjeta,.tour-oferta{animation:none!important;transition:none!important}
     .btn-tour-fijo{transition:none}
   }
+  /* Puerta de seguridad: sin sesión válida no se ve ni se opera nada. */
+  body.bloqueado .app,body.bloqueado .nav-movil,body.bloqueado .btn-tour-fijo,
+  body.bloqueado .tour-oferta,body.bloqueado .tour-capa{display:none!important}
+  .pantalla-bloqueo{position:fixed;inset:0;z-index:40;display:none;place-items:center;
+    padding:20px;background:#f2f6fa}
+  body.bloqueado .pantalla-bloqueo{display:grid}
+  .tarjeta-bloqueo{width:min(460px,100%);background:#fff;border-radius:30px;
+    padding:34px 28px 28px;text-align:center;box-shadow:0 24px 55px rgba(10,25,40,.18)}
+  .tarjeta-bloqueo .candado{font-size:76px;line-height:1.1}
+  .tarjeta-bloqueo h2{margin:10px 0 8px;font-size:30px;color:var(--azul-osc)}
+  .tarjeta-bloqueo p{margin:0 0 22px;color:#3d5269;font-size:17px;font-weight:600;line-height:1.45}
+  .tarjeta-bloqueo .btn-gigante{width:100%}
   @media print{
     body{background:#fff}
+    .pantalla-bloqueo{display:none!important}
     .btn-tour-fijo,.tour-capa,.tour-oferta{display:none!important}
     .app,.nav-movil,.no-imprimir{display:none!important}
     .fondo-modal{position:static;display:block;background:#fff}
@@ -1152,7 +1165,7 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   }
 </style>
 </head>
-<body>
+<body class="bloqueado">
 <div class="app">
   <header>
     <div class="logo">🧾</div>
@@ -1275,6 +1288,13 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
 <button type="button" class="btn-tour-fijo no-imprimir" id="btnTourFijo" aria-label="Tour guiado: aprende a usar el sistema" onclick="iniciarTour()"><span class="mono" aria-hidden="true">🧭</span> Tour</button>
 <div class="tour-oferta no-imprimir" id="tourOferta" hidden role="dialog" aria-label="Tour guiado"></div>
 <div class="tour-capa no-imprimir" id="tourCapa" hidden></div>
+<div class="pantalla-bloqueo no-imprimir" id="pantallaBloqueo" role="dialog" aria-label="Acceso protegido">
+  <div class="tarjeta-bloqueo" id="tarjetaBloqueo">
+    <div class="candado" aria-hidden="true">🔐</div>
+    <h2>Facturación · Esteban</h2>
+    <p>Comprobando tu sesión segura…</p>
+  </div>
+</div>
 <div class="fondo-modal" id="fondoModal"><div class="modal" id="modal"></div></div>
 
 <script>
@@ -1332,6 +1352,7 @@ function cargar(){
   return normalizarDatos(d);
 }
 function guardar(){
+  if(backend.bloqueado)return;
   localStorage.setItem(CLAVE,JSON.stringify(datos));
   programarSync();
 }
@@ -1783,6 +1804,7 @@ function pintarNav(){
       onclick="ir('${id}')"><span class="ic" aria-hidden="true">${ic}</span><span class="tx">${tx}</span></button>`).join("");
 }
 function ir(id){
+  if(backend.bloqueado)return;
   if(id==="catalogos"&&!esAdminUI())id="ventas";
   vista=id;
   document.body.dataset.vista=id;
@@ -3652,11 +3674,61 @@ async function escanearCodigo(){
 }
 
 
-/* ===== Backend MariaDB (api.php) con respaldo DEMO local =====
-   Si hay config + conexión en Hostinger, pide login y guarda en MariaDB.
-   Si no, sigue en localStorage etiquetado DEMO, sin romperse. */
+/* ===== Backend MariaDB (api.php) con puerta de seguridad =====
+   Con servidor configurado, sin sesión válida la app queda bloqueada:
+   ni datos visibles ni operables, y cerrar el login no entra.
+   Demo local solo si api.php confirma que no hay configuración. */
 let backend={activo:false,usuario:null,csrf:"",version:0,sincronizando:false,pendiente:false,temporizador:null,ultimo:null,reintento:null,
+  bloqueado:true,demo:false,crearAdmin:false,
   facturama:{configurado:false,modo:"sandbox",cargado:false}};
+/* Decisión de acceso (pura, probada): con servidor configurado nunca hay
+   bypass. Demo local solo si api.php confirma que NO hay configuración
+   (o archivo/localhost sin haber usado servidor); si ya hubo servidor,
+   una caída bloquea con reintentar en vez de abrir datos guardados. */
+function decidirAccesoServidor(est,huboServidor,esLocal){
+  if(!est)return (esLocal&&!huboServidor)?"demo":"sin-conexion";
+  if(!est.config)return huboServidor?"sin-conexion":"demo";
+  if(!est.conexion)return "sin-conexion";
+  return est.usuario?"sesion":"login";
+}
+function huboServidorAntes(){
+  try{return localStorage.getItem("factura-servidor-conectado")==="1";}catch(e){return false;}
+}
+function marcarServidorConectado(){
+  try{localStorage.setItem("factura-servidor-conectado","1");}catch(e){}
+}
+function bloquearApp(motivo){
+  backend.bloqueado=true;backend.demo=false;
+  document.body.classList.add("bloqueado");
+  if(typeof tour!=="undefined"&&tour.activo){tour.activo=false;tour.token++;}
+  const capa=document.getElementById("tourCapa");if(capa){capa.hidden=true;capa.innerHTML="";}
+  const oferta=document.getElementById("tourOferta");if(oferta)oferta.hidden=true;
+  const tarjeta=document.getElementById("tarjetaBloqueo");
+  if(!tarjeta)return;
+  if(motivo==="sin-conexion"){
+    tarjeta.innerHTML=`<div class="candado" aria-hidden="true">📡</div>
+      <h2>Sin conexión segura</h2>
+      <p>No pude comprobar tu sesión con el servidor. Tus datos están
+      protegidos y no se muestran hasta volver a entrar.</p>
+      <button class="btn-gigante" onclick="reintentarConexion()">🔄 REINTENTAR</button>`;
+  }else{
+    tarjeta.innerHTML=`<div class="candado" aria-hidden="true">🔐</div>
+      <h2>Facturación · Esteban</h2>
+      <p>${backend.crearAdmin?"Crea el usuario administrador para empezar.":
+        "Inicia sesión para ver y operar tu negocio."}</p>
+      <button class="btn-gigante" onclick="abrirLogin(backend.crearAdmin)">🔐 ENTRAR</button>`;
+  }
+}
+function desbloquearApp(){
+  backend.bloqueado=false;
+  document.body.classList.remove("bloqueado");
+  aplicarRolUI();
+  ir("inicio");
+}
+async function reintentarConexion(){
+  bloquearApp("sin-conexion");
+  await iniciarBackend();
+}
 let loginEstado={nombre:"",correo:"",clave:"",codigo:"",crearAdmin:false};
 function pintarSync(texto,clase){
   const el=document.getElementById("estadoSync");
@@ -3676,24 +3748,63 @@ async function api(accion,opciones){
     credentials:"same-origin"
   });
   let j=null;try{j=await r.json();}catch(e){}
+  if(r.status===401&&backend.activo&&
+     !["estado","login","login_2fa","crear_admin"].includes(accion)){
+    /* Sesión vencida/inválida en pleno uso: se bloquea de inmediato. */
+    backend.usuario=null;backend.crearAdmin=false;
+    bloquearApp("login");abrirLogin(false);
+  }
   if(!r.ok)throw {status:r.status,error:(j&&j.error)||"Error de conexión"};
   return j;
 }
 async function iniciarBackend(){
-  let est;
-  try{est=await api("estado");}catch(e){return;} // sin servidor: DEMO local
-  backend.csrf=est.csrf||"";
-  if(!est.config||!est.conexion){
-    pintarSync("💾 Guardado en este equipo");
+  let est=null;
+  try{est=await api("estado");}catch(e){est=null;}
+  const esLocal=location.protocol==="file:"||
+    ["localhost","127.0.0.1",""].includes(location.hostname);
+  const decision=decidirAccesoServidor(est,huboServidorAntes(),esLocal);
+  if(decision==="demo"){
+    backend.activo=false;backend.usuario=null;backend.demo=true;
+    desbloquearApp();
+    pintarSync("🧪 Demo · solo en este equipo","aviso");
+    setTimeout(ofrecerTourSiNuevo,900);
     return;
   }
-  backend.activo=true;
-  if(!est.tablas){
-    try{await api("instalar",{method:"POST",body:{}});}catch(e){}
-    try{est=await api("estado");backend.csrf=est.csrf||backend.csrf;}catch(e){}
+  if(decision==="sin-conexion"){
+    if(est&&est.config)marcarServidorConectado();
+    backend.activo=!!(est&&est.config);
+    bloquearApp("sin-conexion");
+    return;
   }
-  if(est.usuario){backend.usuario=est.usuario;await cargarDesdeBackend();return;}
-  abrirLogin(!est.hayUsuarios);
+  backend.csrf=est.csrf||"";
+  backend.activo=true;backend.demo=false;
+  marcarServidorConectado();
+  if(!est.tablas){
+    try{await api("instalar",{method:"POST",body:{}});}catch(e){
+      bloquearApp("sin-conexion");return;
+    }
+    try{est=await api("estado");backend.csrf=est.csrf||backend.csrf;}
+    catch(e){bloquearApp("sin-conexion");return;}
+    if(!est.config||!est.conexion){bloquearApp("sin-conexion");return;}
+  }
+  backend.crearAdmin=!est.hayUsuarios;
+  if(est.usuario){
+    let salidaPendiente=false;
+    try{salidaPendiente=sessionStorage.getItem("factura-salida-pendiente")==="1";}catch(e){}
+    if(salidaPendiente){
+      try{await api("logout",{method:"POST",body:{}});}catch(e){}
+      try{sessionStorage.removeItem("factura-salida-pendiente");}catch(e){}
+      backend.usuario=null;
+      bloquearApp("login");abrirLogin(false);return;
+    }
+    backend.usuario=est.usuario;
+    const ok=await cargarDesdeBackend();
+    if(!ok&&backend.usuario)bloquearApp("sin-conexion");
+    return;
+  }
+  backend.usuario=null;
+  bloquearApp("login");
+  abrirLogin(backend.crearAdmin);
 }
 async function cargarDesdeBackend(){
   pintarSync("☁️ Cargando…");
@@ -3704,18 +3815,25 @@ async function cargarDesdeBackend(){
       datos=normalizarDatos(r.datos);
       backend.ultimo=JSON.parse(JSON.stringify(datos));
       localStorage.setItem(CLAVE,JSON.stringify(datos));
-      aplicarRolUI();
-      pintarTodo();
+      desbloquearApp();
       pintarSync("☁️ Guardado","ok");
       cargarFacturamaEstado();
       setTimeout(ofrecerTourSiNuevo,900);
-    }else{
-      // Base vacía: sube lo que haya en este navegador como estado inicial.
-      await sincronizarAhora();
-      cargarFacturamaEstado();
+      return true;
     }
+    // Base vacía: sube lo que haya en este navegador como estado inicial,
+    // solo ya con sesión válida; se desbloquea si el guardado confirma.
+    const ok=await sincronizarAhora();
+    if(ok){desbloquearApp();cargarFacturamaEstado();return true;}
+    return false;
   }catch(e){
-    pintarSync("⚠️ Sin conexión, se guarda al volver","aviso");
+    if(e&&e.status===401){
+      backend.usuario=null;backend.crearAdmin=false;
+      bloquearApp("login");abrirLogin(false);
+    }else{
+      pintarSync("⚠️ Sin conexión, se guarda al volver","aviso");
+    }
+    return false;
   }
 }
 function programarSync(){
@@ -3757,8 +3875,8 @@ function programarReintentoSync(){
 }
 window.addEventListener("online",()=>{if(backend.usuario)sincronizarAhora();});
 async function sincronizarAhora(){
-  if(!backend.activo||!backend.usuario)return;
-  if(backend.sincronizando){backend.pendiente=true;return;}
+  if(!backend.activo||!backend.usuario)return false;
+  if(backend.sincronizando){backend.pendiente=true;return false;}
   backend.sincronizando=true;
   try{
     let r;
@@ -3766,7 +3884,7 @@ async function sincronizarAhora(){
     if(ops&&ops.length===0){
       pintarSync("☁️ Guardado","ok");
       backend.sincronizando=false;
-      return;
+      return true;
     }
     if(ops&&ops.length<=450){
       r=await api("entidades_guardar",{method:"POST",
@@ -3778,6 +3896,9 @@ async function sincronizarAhora(){
     backend.ultimo=JSON.parse(JSON.stringify(datos));
     try{localStorage.removeItem("factura-sync-pendiente");}catch(e){}
     pintarSync("☁️ Guardado","ok");
+    backend.sincronizando=false;
+    if(backend.pendiente){backend.pendiente=false;programarSync();}
+    return true;
   }catch(e){
     if(e&&e.status===409){
       await cargarDesdeBackend();
@@ -3792,8 +3913,9 @@ async function sincronizarAhora(){
         <div class="desc">${esc(e.error||"Pide ayuda a un administrador.")}</div></div>
         <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Entendido</button></div>`);
     }else if(e&&e.status===401){
-      backend.usuario=null;pintarSync("🔐 Inicia sesión");
-      abrirLogin(false);
+      backend.usuario=null;backend.crearAdmin=false;
+      pintarSync("🔐 Inicia sesión");
+      bloquearApp("login");abrirLogin(false);
     }else{
       // Sin conexión: nada se pierde; queda guardado en el equipo y se
       // reintenta solo al volver la conexión (con idempotencia).
@@ -3803,6 +3925,7 @@ async function sincronizarAhora(){
   }
   backend.sincronizando=false;
   if(backend.pendiente){backend.pendiente=false;programarSync();}
+  return false;
 }
 
 /* ===== Facturama sandbox (credenciales solo en config.php del servidor) ===== */
@@ -3943,16 +4066,19 @@ async function cancelarFacturama(id){
   }
 }
 function abrirLogin(crearAdmin){
+  backend.crearAdmin=!!crearAdmin;
+  bloquearApp("login");
   loginEstado={nombre:"",correo:"",clave:"",codigo:"",crearAdmin:!!crearAdmin};
   const entrar=document.getElementById("btnEntrar");
   if(entrar)entrar.style.display="none";
   pintarLogin("");
 }
 function cerrarLogin(){
+  /* Excepción de seguridad: cerrar el login NUNCA entra. Queda la
+     pantalla bloqueada con solo el botón 🔐 ENTRAR, sin datos visibles. */
   cerrarModal();
   pintarSync("🔐 Inicia sesión para guardar");
-  const entrar=document.getElementById("btnEntrar");
-  if(entrar)entrar.style.display="";
+  bloquearApp("login");
 }
 function pintarLogin(error){
   const crear=loginEstado.crearAdmin;
@@ -3970,23 +4096,27 @@ function pintarLogin(error){
     <div id="errorLogin">${error?`<div class="aviso">${esc(error)}</div>`:""}</div>
     <div class="pie-modal no-imprimir">
       <button class="btn-gigante" onclick="enviarLogin()">${crear?"👑 CREAR Y ENTRAR":"🚀 ENTRAR"}</button>
-    </div>`,{tache:"cerrarLogin()"});
+    </div>`,{sinTache:true,seguridad:true});
 }
 async function enviarLogin(){
   try{
     const r=await api(loginEstado.crearAdmin?"crear_admin":"login",{method:"POST",body:{
       nombre:loginEstado.nombre,correo:loginEstado.correo,clave:loginEstado.clave}});
     if(r.requiere2fa){
+      backend.usuario=null;
+      bloquearApp("login");
       backend.csrf=r.csrf||backend.csrf;
       loginEstado.codigo="";
       pintarLogin2fa("");
       return;
     }
     backend.usuario=r.usuario;backend.csrf=r.csrf||backend.csrf;
+    backend.crearAdmin=false;marcarServidorConectado();
     const entrar=document.getElementById("btnEntrar");
     if(entrar)entrar.style.display="none";
     cerrarModal();
-    await cargarDesdeBackend();
+    const ok=await cargarDesdeBackend();
+    if(!ok){if(backend.usuario)bloquearApp("sin-conexion");return;}
     confeti(1);
     setTimeout(ofrecerTourSiNuevo,900);
   }catch(e){
@@ -4008,7 +4138,7 @@ function pintarLogin2fa(error){
     <div class="pie-modal no-imprimir">
       <button class="btn-gigante" onclick="enviarLogin2fa()">✅ VERIFICAR Y ENTRAR</button>
       <button class="btn sec" onclick="abrirLogin(false)">← Volver</button>
-    </div>`,{tache:"cerrarLogin()"});
+    </div>`,{sinTache:true,seguridad:true});
   const input=document.getElementById("codigo2fa");
   if(input)input.focus();
 }
@@ -4016,11 +4146,13 @@ async function enviarLogin2fa(){
   try{
     const r=await api("login_2fa",{method:"POST",body:{codigo:loginEstado.codigo}});
     backend.usuario=r.usuario;backend.csrf=r.csrf||backend.csrf;
+    backend.crearAdmin=false;marcarServidorConectado();
     loginEstado.codigo="";loginEstado.clave="";
     const entrar=document.getElementById("btnEntrar");
     if(entrar)entrar.style.display="none";
     cerrarModal();
-    await cargarDesdeBackend();
+    const ok=await cargarDesdeBackend();
+    if(!ok){if(backend.usuario)bloquearApp("sin-conexion");return;}
     confeti(1);
     setTimeout(ofrecerTourSiNuevo,900);
   }catch(e){
@@ -4028,10 +4160,24 @@ async function enviarLogin2fa(){
   }
 }
 async function salirBackend(){
-  try{await api("logout",{method:"POST",body:{}});}catch(e){}
-  backend.usuario=null;
+  let invalida=false;
+  try{await api("logout",{method:"POST",body:{}});invalida=true;}catch(e){}
+  if(!invalida){
+    /* Sin red no se pudo invalidar en servidor: se bloquea igual y al
+       volver la conexión/re cargar se cierra esa sesión antes de entrar. */
+    try{sessionStorage.setItem("factura-salida-pendiente","1");}catch(e){}
+  }
+  backend.usuario=null;backend.ultimo=null;backend.version=0;backend.crearAdmin=false;
+  loginEstado={nombre:"",correo:"",clave:"",codigo:"",crearAdmin:false};
+  /* Los datos del negocio no quedan visibles ni guardados para el
+     siguiente usuario de este equipo; el servidor los vuelve a entregar
+     solo tras iniciar sesión. */
+  datos=normalizarDatos({ventas:[]});
+  pos=nuevoPos();pago=null;
+  try{localStorage.removeItem(CLAVE);}catch(e){}
   aplicarRolUI();
   pintarSync("🔐 Inicia sesión");
+  bloquearApp("login");
   abrirLogin(false);
 }
 
@@ -4391,9 +4537,15 @@ async function abrirAuditoria(){
 /* ===== Modal propio ===== */
 let modalToken=0;
 function abrirModal(html,opciones){
+  /* Bloqueado: solo el login/2FA (seguridad) puede abrirse encima. */
+  if(backend.bloqueado&&!(opciones&&opciones.seguridad))return;
   modalToken++;
   const accionTache=(opciones&&opciones.tache)||"cerrarModal()";
-  html=`<button class="btn-tache no-imprimir" aria-label="Cerrar" title="Cerrar" onclick="${accionTache}">✕</button>`+html;
+  /* Login y 2FA son la excepción de seguridad documentada: sin tache,
+     porque cerrarlos jamás debe dejar entrar. El resto de modales
+     sigue cerrando solo con el tache ✕ o botones explícitos. */
+  if(!(opciones&&opciones.sinTache))
+    html=`<button class="btn-tache no-imprimir" aria-label="Cerrar" title="Cerrar" onclick="${accionTache}">✕</button>`+html;
   const fondo=document.getElementById("fondoModal");
   const modal=document.getElementById("modal");
   const yaAbierto=fondo.classList.contains("abierto")&&!fondo.classList.contains("cerrando");
@@ -5158,7 +5310,7 @@ function pasosTour(){
 }
 function tourMarcarVisto(){try{localStorage.setItem(TOUR_CLAVE,"1");}catch(e){}}
 function ofrecerTourSiNuevo(){
-  if(tour.activo)return;
+  if(backend.bloqueado||tour.activo)return;
   try{if(localStorage.getItem(TOUR_CLAVE))return;}catch(e){return;}
   if(document.getElementById("fondoModal").classList.contains("abierto"))return;
   const el=document.getElementById("tourOferta");
@@ -5177,6 +5329,7 @@ function tourAhoraNo(){
   const el=document.getElementById("tourOferta");if(el)el.hidden=true;
 }
 function iniciarTour(){
+  if(backend.bloqueado)return;
   tourMarcarVisto();
   const oferta=document.getElementById("tourOferta");if(oferta)oferta.hidden=true;
   cerrarModal();
@@ -5259,9 +5412,10 @@ window.addEventListener("resize",()=>{
 if("serviceWorker" in navigator&&location.protocol==="https:")
   navigator.serviceWorker.register("sw.js").catch(()=>{});
 
-ir("inicio");
+/* La app nace bloqueada (body.bloqueado): no se pinta ningún dato del
+   negocio hasta confirmar sesión válida o demo sin servidor. */
+bloquearApp("login");
 iniciarBackend();
-setTimeout(ofrecerTourSiNuevo,1600);
 </script>
 </body>
 </html>
