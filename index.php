@@ -1078,8 +1078,70 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     .btn-cobrar{font-size:18px;padding:15px 12px;min-height:56px}
     .btn-detalle{padding:12px 8px;font-size:13px}
   }
+
+  /* ===== Tour guiado 🧭 con Buri 🐒 ===== */
+  .btn-tour-fijo{position:fixed;right:16px;bottom:104px;z-index:46;
+    display:flex;align-items:center;gap:8px;min-height:56px;padding:12px 20px;
+    background:var(--azul);color:#fff;border:2px solid #fff;border-radius:999px;
+    font-size:17px;font-weight:900;box-shadow:0 14px 32px rgba(23,100,165,.40);
+    transition:transform .18s ease,background .18s ease}
+  .btn-tour-fijo:hover{background:var(--azul-osc);transform:translateY(-2px)}
+  .btn-tour-fijo:active{transform:scale(.95)}
+  .btn-tour-fijo .mono{font-size:24px;line-height:1}
+  body[data-vista="vender"] .btn-tour-fijo{bottom:212px}
+  @media(max-width:720px){
+    .btn-tour-fijo{right:12px;bottom:calc(92px + env(safe-area-inset-bottom));
+      min-height:56px;padding:11px 17px;font-size:16px}
+    body[data-vista="vender"] .btn-tour-fijo{bottom:calc(182px + env(safe-area-inset-bottom))}
+  }
+  .tour-capa{position:fixed;inset:0;z-index:120}
+  .tour-capa[hidden],.tour-oferta[hidden]{display:none!important}
+  .tour-velo{position:absolute;inset:0;background:rgba(10,25,40,.55)}
+  .tour-foco{position:fixed;border:4px solid #f9ab00;border-radius:24px;pointer-events:none;
+    box-shadow:0 0 0 9999px rgba(10,25,40,.55),0 0 0 6px rgba(249,171,0,.35);
+    transition:left .35s ease,top .35s ease,width .35s ease,height .35s ease;
+    animation:tourPulso 1.4s ease-in-out infinite}
+  @keyframes tourPulso{0%,100%{box-shadow:0 0 0 9999px rgba(10,25,40,.55),0 0 0 4px rgba(249,171,0,.55)}
+    50%{box-shadow:0 0 0 9999px rgba(10,25,40,.55),0 0 0 12px rgba(249,171,0,.15)}}
+  .tour-flecha{position:fixed;font-size:34px;pointer-events:none;transform:translateX(-50%);
+    animation:tourFlecha 1s ease-in-out infinite;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35))}
+  @keyframes tourFlecha{0%,100%{margin-top:0}50%{margin-top:9px}}
+  .tour-tarjeta{position:fixed;left:50%;transform:translateX(-50%);
+    width:min(520px,calc(100vw - 24px));background:#fff;border-radius:28px;
+    padding:20px 22px 18px;box-shadow:0 26px 60px rgba(10,25,40,.38);
+    animation:entrar .35s cubic-bezier(.22,1,.36,1) both}
+  .tour-tarjeta.abajo{bottom:calc(16px + env(safe-area-inset-bottom))}
+  .tour-tarjeta.arriba{top:16px}
+  .tour-tarjeta.centro{top:50%;transform:translate(-50%,-50%)}
+  .tour-cabeza{display:flex;gap:14px;align-items:flex-start}
+  .tour-mono{flex:0 0 64px;width:64px;height:64px;border-radius:50%;background:#fff3d6;
+    display:grid;place-items:center;font-size:38px;box-shadow:inset 0 0 0 2px #f9ab00}
+  .tour-tarjeta h3{margin:2px 0 4px;font-size:24px;line-height:1.15}
+  .tour-tarjeta p{margin:0;color:#3d5269;font-size:16.5px;line-height:1.45;font-weight:600}
+  .tour-tache{position:absolute;top:10px;right:10px;width:48px;height:48px;border-radius:50%;
+    background:#eef5fb;color:var(--azul-osc);font-size:20px;font-weight:900}
+  .tour-puntos{display:flex;gap:6px;justify-content:center;margin:16px 0 4px;flex-wrap:wrap}
+  .tour-puntos i{width:9px;height:9px;border-radius:50%;background:#cbd5e1}
+  .tour-puntos i.on{background:var(--azul);transform:scale(1.35)}
+  .tour-botones{display:flex;gap:10px;margin-top:14px}
+  .tour-botones .btn{flex:1;min-height:56px;font-size:16.5px;border-radius:18px}
+  .tour-saltar{display:block;margin:10px auto 0;background:transparent;color:#52677c;
+    font-weight:800;font-size:15px;padding:10px 16px;min-height:48px}
+  .tour-oferta{position:fixed;left:50%;transform:translateX(-50%);
+    bottom:calc(96px + env(safe-area-inset-bottom));z-index:110;
+    width:min(480px,calc(100vw - 24px));background:#fff;border-radius:28px;
+    padding:20px 22px;box-shadow:0 26px 60px rgba(10,25,40,.35);
+    border:2px solid #f9ab00;animation:entrar .4s cubic-bezier(.22,1,.36,1) both}
+  @media(min-width:721px){.tour-oferta{bottom:104px}}
+  .tour-oferta h3{margin:2px 0 4px;font-size:23px}
+  .tour-oferta p{margin:0;color:#3d5269;font-size:16px;font-weight:600;line-height:1.45}
+  @media (prefers-reduced-motion: reduce){
+    .tour-foco,.tour-flecha,.tour-tarjeta,.tour-oferta{animation:none!important;transition:none!important}
+    .btn-tour-fijo{transition:none}
+  }
   @media print{
     body{background:#fff}
+    .btn-tour-fijo,.tour-capa,.tour-oferta{display:none!important}
     .app,.nav-movil,.no-imprimir{display:none!important}
     .fondo-modal{position:static;display:block;background:#fff}
     .modal{max-height:none;overflow:visible;width:100%;padding:0;opacity:1;transform:none;box-shadow:none;border:0}
@@ -1210,6 +1272,9 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
 </div>
 
 <nav class="nav-movil" id="navMovil" aria-label="Menú principal"></nav>
+<button type="button" class="btn-tour-fijo no-imprimir" id="btnTourFijo" aria-label="Tour guiado: aprende a usar el sistema" onclick="iniciarTour()"><span class="mono" aria-hidden="true">🧭</span> Tour</button>
+<div class="tour-oferta no-imprimir" id="tourOferta" hidden role="dialog" aria-label="Tour guiado"></div>
+<div class="tour-capa no-imprimir" id="tourCapa" hidden></div>
 <div class="fondo-modal" id="fondoModal"><div class="modal" id="modal"></div></div>
 
 <script>
@@ -3272,6 +3337,7 @@ function abrirAjustes(){
   }
   formEstado={...datos.emisor,...datos.negocio};
   abrirModal(`<h3>⚙️ Ajustes</h3>
+    <div class="acciones" style="margin:0 0 8px"><button class="btn" onclick="iniciarTour()">🧭 Tour guiado: aprende a usarlo</button></div>
     <div class="desc">Datos de quien factura. En modo prueba se usa el RFC de prueba EKU9003173C9.</div>
     ${tarjetaFacturama()}
     <h2>🏪 Tu negocio y tu ticket</h2>
@@ -3432,6 +3498,7 @@ async function cargarDesdeBackend(){
       pintarTodo();
       pintarSync("☁️ Guardado","ok");
       cargarFacturamaEstado();
+      setTimeout(ofrecerTourSiNuevo,900);
     }else{
       // Base vacía: sube lo que haya en este navegador como estado inicial.
       await sincronizarAhora();
@@ -3653,6 +3720,7 @@ async function enviarLogin(){
     cerrarModal();
     await cargarDesdeBackend();
     confeti(1);
+    setTimeout(ofrecerTourSiNuevo,900);
   }catch(e){
     pintarLogin((e&&e.error)||"No se pudo entrar. Inténtalo otra vez.");
   }
@@ -4587,7 +4655,8 @@ function abrirAyuda(){
       .map(([t,d])=>`<div class="item"><div><div class="principal">${t}</div>
         <div class="detalle">${d}</div></div></div>`).join("")}
     </div>
-    <div class="acciones"><button class="btn verde" onclick="cerrarModal()">¡A vender!</button></div>`);
+    <div class="acciones"><button class="btn" onclick="iniciarTour()">🧭 Tour guiado paso a paso</button>
+      <button class="btn verde" onclick="cerrarModal()">¡A vender!</button></div>`);
 }
 
 /* ---------- Vendedores ---------- */
@@ -4618,11 +4687,152 @@ function confirmarBorrarVendedor(id){
     <div class="acciones"><button class="btn sec" onclick="cerrarModal()">No, volver</button>
     <button class="btn rojo" onclick="datos.vendedores=datos.vendedores.filter(x=>x.id!=='${id}');guardar();cerrarModal();pintarTodo()">Sí, eliminar</button></div>`);
 }
+
+/* ===== Tour guiado 🧭 con Buri 🐒: enseña sin tocar datos =====
+   Botón fijo siempre visible para repetirlo cuando quieran.
+   Navega vistas y resalta elementos reales; no crea ventas ni guarda nada. */
+const TOUR_CLAVE="factura-tour-visto";
+let tour={activo:false,pasos:[],i:0,token:0};
+function pasosTour(){
+  const admin=esAdminUI();
+  const pasos=[
+    {vista:"inicio",sel:null,titulo:"¡Hola! Soy Buri 🐒",
+     texto:"Te enseño a usar tu sistema en 1 minuto, paso a paso y sin miedo. No se crea ninguna venta, es solo para que veas."},
+    {vista:"inicio",sel:".hero-vender",titulo:"💰 Aquí ves cómo va tu mes",
+     texto:"En grande, cuánto has vendido este mes. De un vistazo sabes cómo va el negocio."},
+    {vista:"inicio",sel:".btn-vender",titulo:"🛒 Todo empieza aquí",
+     texto:"Este botón verde es para vender. Es el que más vas a usar."},
+    {vista:"vender",sel:"#listaProductos .producto, #listaProductos",titulo:"👆 Toca lo que vendes",
+     texto:"Cada producto es una tarjeta grande. Tócala y se suma solo. Toca otra vez y suma otro. También puedes buscar arriba o escanear el código 📷."},
+    {vista:"vender",sel:"#panelCarrito",titulo:"⚡ Venta rápida o COBRAR",
+     texto:"Abajo siempre ves el total. Con ⚡ Venta rápida cobras en efectivo en un toque; con COBRAR eliges tarjeta, transferencia o crédito."},
+    {vista:"vender",sel:".btn-cobrar",titulo:"💵 Cobrar ya viene listo",
+     texto:"Al cobrar, todo ya viene elegido: contado y tu última forma de pago. Normalmente solo tocas REALIZAR VENTA y ya."},
+    {vista:"vender",sel:"#sec-vender .pasos",titulo:"🧾 Ticket y factura en 1 toque",
+     texto:"Al cobrar sale el ticket con su código QR. Ahí mismo tocas FACTURAR y la factura a público en general sale en un toque. Si el cliente pide datos, eliges su RFC."},
+    {vista:"ventas",sel:"#filtrosVenta",titulo:"🧾 Tus ventas, sin revoltijo",
+     texto:"Aquí están todas tus ventas. Con estos botones ves las de hoy, las pagadas, las de crédito o las que faltan por facturar."},
+    {vista:"facturas",sel:"#filtrosFactura",titulo:"📄 Tus facturas",
+     texto:"Todas tus facturas en un solo lugar, para descargarlas o mandarlas por WhatsApp y correo."},
+    {vista:"catalogos",sel:"#chipsCatalogo",admin:true,titulo:"📦 Tu catálogo",
+     texto:"Aquí das de alta productos, clientes y sucursales. Una vez dados de alta, vender es solo tocar tarjetas."},
+    {vista:"caja",sel:"#contenidoCaja",titulo:"💵 Tu caja y tu corte",
+     texto:"Abres con tu fondo, anotas gastos y retiros, y al final el corte te dice cuánto debe haber. Sin cuentas a mano."},
+    {vista:"reportes",sel:"#contenidoReportes",titulo:"📊 Cómo va el negocio",
+     texto:"Lo más vendido, ventas por sucursal y por vendedor, y exportar a Excel cuando lo necesites."},
+    {vista:"inicio",sel:"header .solo-admin",admin:true,titulo:"⚙️ Ajustes y usuarios",
+     texto:"En el engrane están los datos de tu negocio, el timbrado y los usuarios: puedes crear cajeros que solo venden y cobran."},
+    {vista:"inicio",sel:".btn-vender",titulo:"🎉 ¡Ya sabes usarlo!",
+     texto:"Vender en 3 toques y facturar en 1. Y si un día quieres repasar, el botón 🧭 Tour siempre está ahí para enseñarte otra vez."}
+  ];
+  return pasos.filter(p=>admin||!p.admin);
+}
+function tourMarcarVisto(){try{localStorage.setItem(TOUR_CLAVE,"1");}catch(e){}}
+function ofrecerTourSiNuevo(){
+  if(tour.activo)return;
+  try{if(localStorage.getItem(TOUR_CLAVE))return;}catch(e){return;}
+  if(document.getElementById("fondoModal").classList.contains("abierto"))return;
+  const el=document.getElementById("tourOferta");
+  if(!el||!el.hidden)return;
+  el.innerHTML=`<div class="tour-cabeza"><div class="tour-mono" aria-hidden="true">🐒</div>
+    <div><h3>¿Te enseño a usarlo en 1 minuto?</h3>
+    <p>Soy Buri y te guío paso a paso, sin crear ventas ni tocar tus datos.</p></div></div>
+    <div class="tour-botones">
+      <button class="btn sec" onclick="tourAhoraNo()">Ahora no</button>
+      <button class="btn verde" onclick="iniciarTour()">🧭 Empezar el tour</button>
+    </div>`;
+  el.hidden=false;
+}
+function tourAhoraNo(){
+  tourMarcarVisto();
+  const el=document.getElementById("tourOferta");if(el)el.hidden=true;
+}
+function iniciarTour(){
+  tourMarcarVisto();
+  const oferta=document.getElementById("tourOferta");if(oferta)oferta.hidden=true;
+  cerrarModal();
+  tour={activo:true,pasos:pasosTour(),i:0,token:tour.token+1};
+  document.getElementById("tourCapa").hidden=false;
+  pintarPasoTour(0);
+}
+function tourSiguiente(){
+  if(tour.i>=tour.pasos.length-1){terminarTour(true);return;}
+  pintarPasoTour(tour.i+1);
+}
+function tourAnterior(){if(tour.i>0)pintarPasoTour(tour.i-1);}
+function terminarTour(aVender){
+  tour.activo=false;tour.token++;
+  const capa=document.getElementById("tourCapa");
+  capa.hidden=true;capa.innerHTML="";
+  ir(aVender?"vender":"inicio");
+}
+function pintarPasoTour(i){
+  if(!tour.activo)return;
+  tour.i=i;
+  const paso=tour.pasos[i],token=++tour.token;
+  if(vista!==paso.vista)ir(paso.vista);
+  const ultimo=i===tour.pasos.length-1;
+  document.getElementById("tourCapa").innerHTML=`
+    <div class="tour-velo"></div>
+    <div class="tour-foco" id="tourFoco" hidden></div>
+    <div class="tour-flecha" id="tourFlecha" hidden aria-hidden="true">👇</div>
+    <div class="tour-tarjeta ${paso.sel?"abajo":"centro"}" id="tourTarjeta" role="dialog"
+      aria-label="Tour guiado, paso ${i+1} de ${tour.pasos.length}">
+      <button type="button" class="tour-tache" aria-label="Saltar el tour"
+        onclick="terminarTour(false)">✕</button>
+      <div class="tour-cabeza"><div class="tour-mono" aria-hidden="true">🐒</div>
+        <div><h3>${paso.titulo}</h3><p>${paso.texto}</p></div></div>
+      <div class="tour-puntos" aria-hidden="true">${tour.pasos.map((_,j)=>
+        `<i class="${j===i?"on":""}"></i>`).join("")}</div>
+      <div class="tour-botones">
+        ${i>0?`<button class="btn sec" onclick="tourAnterior()">← Atrás</button>`:""}
+        <button class="btn verde" onclick="tourSiguiente()">${ultimo?"🛒 Empezar a vender":"Siguiente →"}</button>
+      </div>
+      ${ultimo?"":`<button type="button" class="tour-saltar" onclick="terminarTour(false)">Saltar tour</button>`}
+    </div>`;
+  if(!paso.sel)return;
+  setTimeout(()=>{
+    if(!tour.activo||token!==tour.token)return;
+    const el=document.querySelector(paso.sel);
+    if(!el||!el.offsetParent&&el.getClientRects().length===0){
+      /* Ese elemento no existe en esta vista o rol: se salta con elegancia. */
+      if(i<tour.pasos.length-1)pintarPasoTour(i+1);else terminarTour(false);
+      return;
+    }
+    el.scrollIntoView({block:"center",behavior:movimientoReducido()?"auto":"smooth"});
+    setTimeout(()=>{if(tour.activo&&token===tour.token)posicionarTour(el);},
+      movimientoReducido()?30:380);
+  },60);
+}
+function posicionarTour(el){
+  const foco=document.getElementById("tourFoco"),
+        flecha=document.getElementById("tourFlecha"),
+        tarjeta=document.getElementById("tourTarjeta");
+  if(!foco||!tarjeta)return;
+  const r=el.getBoundingClientRect(),pad=8;
+  foco.hidden=false;
+  foco.style.left=Math.max(4,r.left-pad)+"px";
+  foco.style.top=Math.max(4,r.top-pad)+"px";
+  foco.style.width=Math.min(window.innerWidth-8,r.width+pad*2)+"px";
+  foco.style.height=(r.height+pad*2)+"px";
+  flecha.hidden=r.top<70;
+  flecha.style.left=(r.left+r.width/2)+"px";
+  flecha.style.top=Math.max(2,r.top-58)+"px";
+  tarjeta.classList.remove("arriba","abajo","centro");
+  tarjeta.classList.add(r.bottom>window.innerHeight*0.55?"arriba":"abajo");
+}
+window.addEventListener("resize",()=>{
+  if(!tour.activo)return;
+  const paso=tour.pasos[tour.i];
+  if(paso&&paso.sel){const el=document.querySelector(paso.sel);if(el)posicionarTour(el);}
+});
+
 if("serviceWorker" in navigator&&location.protocol==="https:")
   navigator.serviceWorker.register("sw.js").catch(()=>{});
 
 ir("inicio");
 iniciarBackend();
+setTimeout(ofrecerTourSiNuevo,1600);
 </script>
 </body>
 </html>

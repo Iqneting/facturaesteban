@@ -473,3 +473,12 @@ fuera de `public_html` creándose en paralelo, formato
 - Etiqueta «🧪 Modo prueba · aún no timbra ante el SAT» retirada del
   encabezado a petición de Guillermo; la factura y el botón de timbrar
   siguen indicando modo prueba/sin validez. node --check OK, gradient=0.
+- Tour guiado 🧭 con Buri 🐒: botón fijo flotante «🧭 Tour» siempre visible
+  (sobre el dock, sube en Vender para no tapar la barra de cobro) para
+  repetirlo cuando quieran, más oferta de primera vez «¿Te enseño a usarlo
+  en 1 minuto?» (se recuerda localmente, no insiste) y botones en Ayuda y
+  Ajustes. 14 pasos con spotlight/anillo/flecha sobre la interfaz real
+  navegando vistas sin crear ventas ni tocar datos; cajero ve 12 (sin
+  catálogo ni ajustes), elemento ausente se salta, cierra solo con
+  Saltar/Terminar/tache. Pruebas: node --check OK, gradient=0, onclick
+  completos, simulación admin 14 / cajero 12. No subido a GitHub.
