@@ -1011,6 +1011,35 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     .opcion small{display:none}
     .ticket .qr{width:128px;height:128px}
   }
+  /* Cobrar de una: cliente junto al total y pie en una fila */
+  .cobrar-compacto .total-gigante{padding:8px 12px;margin-bottom:8px}
+  .cobrar-compacto .fila-cliente{display:flex;gap:8px;align-items:stretch}
+  .cobrar-compacto .fila-cliente .tarjeta-cliente{flex:1;min-width:0;min-height:54px;padding:7px 12px}
+  .cobrar-compacto .tarjeta-cliente .ic{width:42px;height:42px;flex:0 0 42px}
+  .cobrar-compacto .sucursal-pill{display:flex;align-items:center;max-width:38%;padding:7px 12px;
+    border-radius:16px;background:var(--verde-suave);color:#146c46;font-weight:800;font-size:13.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cobrar-compacto .pregunta{margin:9px 0 5px}
+  .cobrar-compacto .opcion{min-height:54px;padding:8px 6px}
+  .cobrar-compacto .opciones.tres{grid-template-columns:repeat(5,1fr)}
+  .cobrar-compacto .opciones.tres .opcion{flex-direction:column;gap:2px;font-size:12.5px}
+  .cobrar-compacto .btn-mas{min-height:46px;padding:9px;margin-top:9px}
+  .cobrar-compacto .pie-modal{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;
+    margin:10px -20px -18px;padding:10px 20px 12px}
+  .cobrar-compacto #errorPago{flex:1 1 100%}
+  .cobrar-compacto #errorPago:empty{display:none}
+  .cobrar-compacto .pie-modal .btn-gigante{flex:1;margin:0;min-height:60px}
+  .cobrar-compacto .pie-modal .btn-volver{flex:0 0 31%;width:auto;margin:0;min-height:60px}
+  @media(max-width:560px){
+    .cobrar-compacto .opciones.tres{grid-template-columns:repeat(3,1fr)}
+    .cobrar-compacto .sucursal-pill{max-width:34%;font-size:12px;padding:7px 9px}
+    .cobrar-compacto .pie-modal{margin:10px -14px -16px;padding:10px 14px 12px}
+  }
+  /* PC: la última tarjeta queda completa sobre el dock */
+  @media(min-width:721px){
+    .app{padding-bottom:172px}
+    html{scroll-padding-bottom:172px}
+  }
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -1779,12 +1808,21 @@ function pintarPago(){
   const cambio=pago.formaPago==="Efectivo"&&pago.recibido!==""?
     r2(Number(pago.recibido)-t.total):null;
   const piezas=items.reduce((a,it)=>a+it.cantidad,0);
-  abrirModal(`${pasosHtml(2)}
+  abrirModal(`<div class="cobrar-compacto">${pasosHtml(2)}
     <div class="total-gigante">
       <div class="lab">Total a cobrar</div>
       <div class="cifra" id="totalPagoGrande">${dinero(t.total)}</div>
       <div class="desglose">${piezas} pieza(s) · Subtotal ${dinero(t.subtotal)} + IVA ${dinero(t.iva)}</div>
     </div>
+    <div class="fila-cliente">
+      <button class="tarjeta-cliente" onclick="elegirClienteVenta('pago')" aria-label="Quién compra: ${cliente?esc(cliente.nombre):"Público en general"}. Toca para cambiar">
+        <span class="ic">👤</span>
+        <span>${cliente?esc(cliente.nombre):"Público en general"}
+        <small>${cliente?esc(cliente.rfc||"Sin RFC"):"¿Quién compra? Toca para elegir"}</small></span>
+        <span class="derecha">›</span></button>
+      ${sucursalActual()?`<div class="sucursal-pill">🏪 ${esc(sucursalActual().emoji||"🏪")} ${esc(sucursalActual().nombre)}</div>`:""}
+    </div>
+    ${sucursalActual()?"":`<div class="aviso">🏪 Primero crea tu sucursal (ej. Matriz). Toca REALIZAR VENTA y te guío.</div>`}
     <div class="pregunta">¿Cómo te pagan?</div>
     <div class="opciones">
       <button class="opcion ${pago.tipo==="contado"?"sel":""}" onclick="pago.tipo='contado';pintarPago()">
@@ -1792,20 +1830,12 @@ function pintarPago(){
       <button class="opcion ${pago.tipo==="credito"?"sel":""}" onclick="pago.tipo='credito';pintarPago()">
         <span class="ic">📒</span>A crédito<small>Paga después</small></button>
     </div>
-    ${pago.tipo==="credito"&&!cliente?`<div class="aviso">Para vender a crédito toca abajo y elige un cliente: el saldo quedará en Por cobrar.</div>`:""}
+    ${pago.tipo==="credito"&&!cliente?`<div class="aviso">Para vender a crédito toca arriba y elige un cliente: el saldo quedará en Por cobrar.</div>`:""}
     <div class="pregunta">¿Con qué paga?</div>
     <div class="opciones tres">${FORMAS_PAGO.map(([nombre])=>
       `<button class="opcion ${pago.formaPago===nombre?"sel":""}" onclick="pago.formaPago='${nombre}';pintarPago()">
         <span class="ic">${ICONOS_PAGO[nombre]||"💰"}</span>${nombre.replace("Tarjeta de ","Tarjeta ")}
       </button>`).join("")}</div>
-    <div class="pregunta">¿Quién compra?</div>
-    <button class="tarjeta-cliente" onclick="elegirClienteVenta('pago')">
-      <span class="ic">👤</span>
-      <span>${cliente?esc(cliente.nombre):"Público en general"}
-      <small>${cliente?esc(cliente.rfc||"Sin RFC"):"Toca para elegir un cliente"}</small></span>
-      <span class="derecha">›</span></button>
-    ${sucursalActual()?`<div class="ok">🏪 Sucursal: <b>${esc(sucursalActual().emoji||"🏪")} ${esc(sucursalActual().nombre)}</b></div>`
-      :`<div class="aviso">🏪 Primero crea tu sucursal (ej. Matriz). Toca REALIZAR VENTA y te guío.</div>`}
     ${cliente&&(cliente.puntos||0)>0?`<div class="pregunta">⭐ Puntos de ${esc(cliente.nombre)}: ${cliente.puntos} (= $${cliente.puntos})</div>
     <div class="opciones">
       <button class="opcion ${!pago.usarPuntos?"sel":""}" onclick="pago.usarPuntos=false;pintarPago()">
@@ -1854,7 +1884,7 @@ function pintarPago(){
     </div>`:`<div id="totalesPago" style="display:none"></div>`}
     <div class="pie-modal no-imprimir"><div id="errorPago"></div>
     <button class="btn-gigante" onclick="realizarVenta()">✅ REALIZAR VENTA</button>
-    <button class="btn-volver" onclick="cerrarModal()">← Volver</button></div>`);
+    <button class="btn-volver" onclick="cerrarModal()">← Volver</button></div></div>`);
 }
 function htmlTotalesVenta(t,cambio){
   return `<div class="r"><span>Subtotal</span><span>${dinero(t.subtotal)}</span></div>

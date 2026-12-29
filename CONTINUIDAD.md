@@ -447,3 +447,8 @@ fuera de `public_html` creándose en paralelo, formato
   (máx. 560px, Vender central elevado, hover, activo igual que móvil,
   se esconde tras modales; barra de cobro sobre el dock).
   Pruebas: node --check OK, gradient=0. Falta verlo en navegador real.
+- 2026-12-28: Cobrar de una sin scroll (cliente en fila compacta junto al
+  total con pill de sucursal, 5 formas de pago en una fila en PC, pie
+  REALIZAR VENTA + Volver en una fila) y padding inferior en PC a 172px
+  para que el dock no tape la última tarjeta. Pruebas: node --check OK,
+  gradient=0. Falta verlo en navegador real. No subido a GitHub.
