@@ -232,3 +232,14 @@ CREATE TABLE auditoria (
   detalle JSON NULL,
   creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
+
+-- Estado completo de la app para sincronización transaccional versionada
+-- (api.php). Las tablas normalizadas de arriba quedan para reportes y
+-- para la siguiente etapa de endpoints por entidad.
+CREATE TABLE estado_app (
+  id TINYINT UNSIGNED PRIMARY KEY,
+  datos JSON NULL,
+  version BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  actualizado_por BIGINT UNSIGNED NULL,
+  actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

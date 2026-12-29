@@ -710,6 +710,13 @@ header('X-Content-Type-Options: nosniff');
     border:1px solid rgba(23,100,165,.14);border-radius:999px;padding:5px 13px;
     font-weight:900;font-size:15px;margin:7px 0 3px}
   .ticket .qr{width:158px;height:158px;margin:8px auto 2px}
+
+  .badge-sync{margin-left:auto;background:#e3eff8;color:var(--azul);border:1px solid rgba(23,100,165,.16);
+    border-radius:999px;padding:8px 14px;font-weight:900;font-size:13.5px;white-space:nowrap}
+  .badge-sync.ok{background:var(--verde-suave);color:#14714a;border-color:rgba(30,158,106,.25)}
+  .badge-sync.aviso{background:var(--ambar-suave);color:var(--ambar);border-color:rgba(183,121,31,.3)}
+  .btn-salir{background:#fff;border:1px solid var(--borde);border-radius:16px;padding:10px 14px;font-weight:900}
+  .login-emoji{font-size:72px;text-align:center;line-height:1.1}
   @media print{
     body{background:#fff}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -729,6 +736,8 @@ header('X-Content-Type-Options: nosniff');
       <div class="sub">Toca, cobra y factura. Así de fácil.</div>
     </div>
     <div class="badge">DEMO · AÚN NO TIMBRA ANTE EL SAT</div>
+    <span class="badge-sync" id="estadoSync">💾 Modo demo en este navegador</span>
+    <button class="btn-salir" id="btnSalir" style="display:none" onclick="salirBackend()">👤 Salir</button>
     <button class="btn-ajustes" aria-label="Ajustes" onclick="abrirAjustes()">⚙️</button>
   </header>
 
@@ -853,7 +862,10 @@ function cargar(){
   d.clientes.forEach(c=>{if(c.puntos===undefined)c.puntos=0;});
   return d;
 }
-function guardar(){localStorage.setItem(CLAVE,JSON.stringify(datos));}
+function guardar(){
+  localStorage.setItem(CLAVE,JSON.stringify(datos));
+  programarSync();
+}
 function nuevoPos(){return {clienteId:null,items:{},categoria:"Todas",busqueda:"",vendedor:""};}
 const clienteDe=id=>datos.clientes.find(c=>c.id===id);
 const productoDe=id=>datos.productos.find(p=>p.id===id);
@@ -2501,6 +2513,143 @@ async function escanearCodigo(){
   }
 }
 
+
+/* ===== Backend MariaDB (api.php) con respaldo DEMO local =====
+   Si hay config + conexión en Hostinger, pide login y guarda en MariaDB.
+   Si no, sigue en localStorage etiquetado DEMO, sin romperse. */
+let backend={activo:false,usuario:null,csrf:"",version:0,sincronizando:false,pendiente:false,temporizador:null};
+let loginEstado={nombre:"",correo:"",clave:"",crearAdmin:false};
+function pintarSync(texto,clase){
+  const el=document.getElementById("estadoSync");
+  if(el){el.textContent=texto;el.className="badge-sync"+(clase?" "+clase:"");}
+  const salir=document.getElementById("btnSalir");
+  if(salir){
+    salir.style.display=backend.usuario?"":"none";
+    if(backend.usuario)salir.textContent="👤 "+backend.usuario.nombre+" · Salir";
+  }
+}
+async function api(accion,opciones){
+  opciones=opciones||{};
+  const r=await fetch("api.php?accion="+accion,{
+    method:opciones.method||"GET",
+    headers:{"Content-Type":"application/json","X-CSRF":backend.csrf||""},
+    body:opciones.body?JSON.stringify(opciones.body):undefined,
+    credentials:"same-origin"
+  });
+  let j=null;try{j=await r.json();}catch(e){}
+  if(!r.ok)throw {status:r.status,error:(j&&j.error)||"Error de conexión"};
+  return j;
+}
+async function iniciarBackend(){
+  let est;
+  try{est=await api("estado");}catch(e){return;} // sin servidor: DEMO local
+  backend.csrf=est.csrf||"";
+  if(!est.config||!est.conexion){
+    pintarSync("💾 Modo demo en este navegador");
+    return;
+  }
+  backend.activo=true;
+  if(!est.tablas){
+    try{await api("instalar",{method:"POST",body:{}});}catch(e){}
+    try{est=await api("estado");backend.csrf=est.csrf||backend.csrf;}catch(e){}
+  }
+  if(est.usuario){backend.usuario=est.usuario;await cargarDesdeBackend();return;}
+  abrirLogin(!est.hayUsuarios);
+}
+async function cargarDesdeBackend(){
+  pintarSync("☁️ Cargando desde MariaDB…");
+  try{
+    const r=await api("datos");
+    backend.version=r.version||0;
+    if(r.datos&&Array.isArray(r.datos.ventas)){
+      datos=r.datos;
+      // Reaplica migración de campos por si el estado es de una versión anterior.
+      datos.sucursales=datos.sucursales||[];datos.cotizaciones=datos.cotizaciones||[];
+      datos.devoluciones=datos.devoluciones||[];datos.abonos=datos.abonos||[];
+      datos.emisor=datos.emisor||{razonSocial:"ESTEBAN · EMISOR DEMO",rfc:"DEMO010101000",regimen:"616",cp:""};
+      localStorage.setItem(CLAVE,JSON.stringify(datos));
+      pintarTodo();
+      pintarSync("☁️ Guardado en MariaDB","ok");
+    }else{
+      // Base vacía: sube lo que haya en este navegador como estado inicial.
+      await sincronizarAhora();
+    }
+  }catch(e){
+    pintarSync("⚠️ Sin conexión · guardado en este navegador","aviso");
+  }
+}
+function programarSync(){
+  if(!backend.activo||!backend.usuario)return;
+  pintarSync("⏳ Guardando en MariaDB…");
+  clearTimeout(backend.temporizador);
+  backend.temporizador=setTimeout(sincronizarAhora,600);
+}
+async function sincronizarAhora(){
+  if(!backend.activo||!backend.usuario)return;
+  if(backend.sincronizando){backend.pendiente=true;return;}
+  backend.sincronizando=true;
+  try{
+    const r=await api("datos",{method:"POST",body:{datos:datos,version:backend.version}});
+    backend.version=r.version;
+    pintarSync("☁️ Guardado en MariaDB","ok");
+  }catch(e){
+    if(e&&e.status===409){
+      await cargarDesdeBackend();
+      abrirModal(`<div class="centrado"><div style="font-size:52px">☁️</div>
+        <h3>Datos actualizados</h3>
+        <div class="desc">Otra pantalla guardó cambios. Ya cargué la versión más reciente de MariaDB.</div></div>
+        <div class="acciones"><button class="btn verde" onclick="cerrarModal()">Entendido</button></div>`);
+    }else if(e&&e.status===401){
+      backend.usuario=null;pintarSync("🔐 Inicia sesión");
+      abrirLogin(false);
+    }else{
+      pintarSync("⚠️ Sin conexión · guardado en este navegador","aviso");
+    }
+  }
+  backend.sincronizando=false;
+  if(backend.pendiente){backend.pendiente=false;programarSync();}
+}
+function abrirLogin(crearAdmin){
+  loginEstado={nombre:"",correo:"",clave:"",crearAdmin:!!crearAdmin};
+  pintarLogin("");
+}
+function pintarLogin(error){
+  const crear=loginEstado.crearAdmin;
+  abrirModal(`<div class="login-emoji">${crear?"👑":"🔐"}</div>
+    <h3 class="centrado">${crear?"Crea tu usuario administrador":"Hola, inicia sesión"}</h3>
+    <div class="desc centrado">${crear?"Es la primera vez. Este usuario manda en el sistema.":"Tus ventas se guardan en MariaDB, seguras y en todas tus sucursales."}</div>
+    ${crear?`<label class="campo">Tu nombre</label>
+      <input class="campo" autocomplete="name" value="${esc(loginEstado.nombre)}" oninput="loginEstado.nombre=this.value">`:""}
+    <label class="campo">Correo</label>
+    <input class="campo" type="email" autocomplete="username" value="${esc(loginEstado.correo)}" oninput="loginEstado.correo=this.value">
+    <label class="campo">Contraseña${crear?" (mínimo 8 caracteres)":""}</label>
+    <input class="campo" type="password" autocomplete="${crear?"new-password":"current-password"}"
+      value="${esc(loginEstado.clave)}" oninput="loginEstado.clave=this.value"
+      onkeydown="if(event.key==='Enter')enviarLogin()">
+    <div id="errorLogin">${error?`<div class="aviso">${esc(error)}</div>`:""}</div>
+    <div class="pie-modal no-imprimir">
+      <button class="btn-gigante" onclick="enviarLogin()">${crear?"👑 CREAR Y ENTRAR":"🚀 ENTRAR"}</button>
+    </div>`);
+}
+async function enviarLogin(){
+  try{
+    const r=await api(loginEstado.crearAdmin?"crear_admin":"login",{method:"POST",body:{
+      nombre:loginEstado.nombre,correo:loginEstado.correo,clave:loginEstado.clave}});
+    backend.usuario=r.usuario;backend.csrf=r.csrf||backend.csrf;
+    cerrarModal();
+    await cargarDesdeBackend();
+    confeti(1);
+  }catch(e){
+    pintarLogin((e&&e.error)||"No se pudo entrar. Inténtalo otra vez.");
+  }
+}
+async function salirBackend(){
+  try{await api("logout",{method:"POST",body:{}});}catch(e){}
+  backend.usuario=null;
+  pintarSync("🔐 Inicia sesión");
+  abrirLogin(false);
+}
+
 /* ===== Modal propio ===== */
 let modalToken=0;
 function abrirModal(html){
@@ -2533,6 +2682,7 @@ document.getElementById("fondoModal").addEventListener("click",e=>{
 });
 
 ir("inicio");
+iniciarBackend();
 </script>
 </body>
 </html>

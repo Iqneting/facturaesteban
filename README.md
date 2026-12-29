@@ -16,8 +16,12 @@ CFDI 4.0 con XML. Los precios **ya incluyen IVA**: se desglosa al revés
   `.htaccess` y `.gitignore` incluidos. Aún **sin subir a GitHub**.
 - **Todavía NO timbra de verdad.** Todo va etiquetado DEMO y el UUID
   generado es `DEMO-…`. Nada se manda al SAT en esta etapa.
-- Los datos se guardan en el navegador (`localStorage`) solo para validar
-  el flujo. Empieza vacío; hay botón de ejemplo genérico. No es producción.
+- **Backend MariaDB listo** (`api.php`): si existe `config.php` fuera de
+  `public_html` con la base creada, la app pide login (primer uso: crear
+  admin), crea las tablas si faltan y guarda todo en MariaDB con
+  indicador «☁️ Guardado en MariaDB». Sin config/conexión sigue en modo
+  DEMO `localStorage`, etiquetado, sin romperse. Empieza vacío; hay
+  botón de ejemplo genérico.
 - Probado con Node: sintaxis JS y lógica de desglose IVA / total con letra.
   Sin PHP local, falta prueba en servidor y navegador real.
 
@@ -39,9 +43,21 @@ Tomado de `Iqneting/GMIQ`, `crmnew`, `crmglalupita`, `CERM` e `iqia`:
 2. PAC elegido y cuenta de timbres (ya hubo pagos de timbres: $600 el
    2026-12-22 y $500 el 2026-12-24; falta confirmar proveedor y saldo).
 3. Certificado CSD (.cer/.key) y su contraseña, guardados fuera del repo.
-4. Backend PHP + MariaDB (`db/schema.sql`) con login y roles.
+4. ~~Backend PHP + MariaDB con login~~ hecho (`api.php`); falta verificarlo en vivo con la base real y roles por sucursal.
 5. Generación CFDI 4.0, XML/PDF, envío por correo y cancelación ante SAT.
 
 ## Despliegue previsto
 GitHub (repo privado nuevo) → Hostinger `public_html`, como los demás
 proyectos IQneting. Guillermo despliega; Buri programa y prueba.
+
+## Conectar MariaDB en Hostinger
+1. Crear la base MariaDB y su usuario en hPanel.
+2. Crear `config.php` **fuera de `public_html`** (un nivel arriba) con:
+   `<?php return ['db_host'=>'localhost','db_name'=>'...','db_user'=>'...','db_pass'=>'...'];`
+   Ver `config.example.php`. Nunca subirlo a GitHub.
+3. Desplegar (GitHub → Hostinger). Al abrir el sitio, `api.php` crea las
+   tablas de `db/schema.sql` + `estado_app` si faltan, y la app pide
+   crear el usuario administrador. Después, login normal.
+4. Verificar: indicador «☁️ Guardado en MariaDB», crear una sucursal,
+   recargar y confirmar que sigue ahí; abrir en otro navegador, entrar
+   y confirmar que ve los mismos datos.

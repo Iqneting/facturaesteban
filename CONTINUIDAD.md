@@ -270,3 +270,46 @@ láminas de `Facturación AIZU.pptx` (texto + imágenes) contra el sistema.
   con prioridad de espacio, categoría con ellipsis si es larga y marca oculta
   en Vender; tarjeta no crece y primera fila sigue completa sin scroll.
   Probado: `node --check` OK, grep `gradient`=0. No subido a GitHub.
+
+## 2026-12-28 · Backend MariaDB (api.php) + login
+Guillermo autorizó conectar MariaDB en Hostinger (base y `config.php`
+fuera de `public_html` creándose en paralelo, formato
+`return ['db_host'=>…,'db_name'=>…,'db_user'=>…,'db_pass'=>…]`).
+- Nuevo `api.php` en raíz (la carpeta `api/` sigue bloqueada por
+  .htaccess; una ruta PHP concreta en raíz es lo simple en Hostinger).
+  PHP vanilla + PDO, prepared statements, JSON. Busca config en
+  `../config.php` y respaldo `./config.php`.
+- Acciones: `estado` (config/conexión/tablas/usuarios/sesión/CSRF),
+  `instalar` (crea tablas de `db/schema.sql` + `estado_app` si faltan,
+  idempotente), `crear_admin` (solo si no hay usuarios), `login`/
+  `logout` (sesión httponly/samesite, regenera id, `password_hash`),
+  `datos` GET/POST y `entidad` GET. POST exige CSRF (`X-CSRF`).
+  Errores JSON sin filtrar SQL ni credenciales.
+- Enfoque de sincronización: estado completo transaccional y
+  versionado en `estado_app` (JSON) con bloqueo de fila y conflicto
+  409 si otra pantalla guardó; el servidor valida folios únicos de
+  ventas/facturas/cotizaciones/devoluciones y registra auditoría.
+  Las tablas normalizadas se crean listas para reportes y la siguiente
+  etapa (endpoints por entidad y stock por sucursal); hoy la fuente de
+  verdad de la app es el estado sincronizado, no las tablas por
+  entidad. Límite honesto: dos pantallas editando a la vez, gana la
+  última versión y la otra recarga con aviso.
+- Frontend: al abrir consulta `api.php?accion=estado`; con backend
+  pide login visual (tarjeta 🔐/👑, colores planos) o crear admin en
+  primer uso, carga desde MariaDB (si la base está vacía sube lo del
+  navegador como estado inicial) y cada `guardar()` sincroniza con
+  debounce e indicador «☁️ Guardado en MariaDB» / «⏳ Guardando…» /
+  «⚠️ Sin conexión». Sin config/conexión: DEMO localStorage intacto.
+  Botón 👤 Salir en el encabezado cuando hay sesión.
+- `config.example.php` al formato exacto; `db/schema.sql` suma
+  `estado_app`. Sin credenciales en repo ni frontend.
+- Probado sin PHP local: `node --check` OK; flujo frontend simulado
+  en Node con fetch stub (estado→login→datos GET vacío→sube inicial
+  v1→guardar sincroniza→pill «☁️ Guardado en MariaDB»; fallback sin
+  red = DEMO intacto); revisión estática PHP (paréntesis/llaves
+  balanceados, 9 prepared statements, exec solo en DDL sin entrada de
+  usuario, sin credenciales); onclick completos, gradient=0, sin
+  alert/confirm/select.
+- NO probado hasta desplegar con la base real: conexión PDO en
+  Hostinger, creación de tablas, login real, guardado/relectura entre
+  navegadores y conflicto 409 en vivo. Sigue sin timbrar (falta PAC).
