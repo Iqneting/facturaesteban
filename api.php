@@ -2045,6 +2045,42 @@ try {
                        'modo' => $f['modo']]);
         }
 
+        case 'facturama_registrar_csd': {
+            // Registra el CSD del emisor en el multiemisor. Archivos y clave
+            // solo viajan a Facturama: nunca se guardan en el servidor.
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin();
+            exigirCsrf();
+            $f = facturamaExigirConfig($cfg);
+            $in = cuerpoJson();
+            $rfc = strtoupper(trim((string)($in['rfc'] ?? '')));
+            $cer = (string)($in['cerBase64'] ?? '');
+            $key = (string)($in['keyBase64'] ?? '');
+            $clave = (string)($in['clave'] ?? '');
+            if (strlen($rfc) < 12 || $cer === '' || $key === '' || $clave === '') {
+                errorJson('Falta el RFC, el archivo .cer, el .key o la clave de los sellos.', 422);
+            }
+            if (strlen($cer) > 20000 || strlen($key) > 20000) {
+                errorJson('Esos archivos no parecen sellos .cer/.key.', 422);
+            }
+            $cuerpo = ['Rfc' => $rfc, 'Certificate' => $cer,
+                       'PrivateKey' => $key, 'PrivateKeyPassword' => $clave];
+            [$http, $json] = facturamaLlamar($f, 'POST', '/api-lite/csds', $cuerpo);
+            if ($http < 200 || $http >= 300) {
+                // Si ya existía, se actualiza.
+                [$http2, $json2] = facturamaLlamar($f, 'PUT',
+                    '/api-lite/csds/' . rawurlencode($rfc), $cuerpo);
+                if ($http2 >= 200 && $http2 < 300) { $http = $http2; $json = $json2; }
+            }
+            if ($http < 200 || $http >= 300) {
+                errorJson(facturamaErrorClaro($json, $http, $f['modo']), 502);
+            }
+            auditar($pdo, (int)$u['id'], 'facturama_registrar_csd', 'ajustes', [
+                'rfc' => $rfc, 'modo' => $f['modo'],
+            ]);
+            responder(['ok' => true, 'rfc' => $rfc, 'modo' => $f['modo']]);
+        }
+
         case 'facturama_timbrar': {
             if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
             $u = exigirSesion();

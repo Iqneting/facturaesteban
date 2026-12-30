@@ -1155,8 +1155,28 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   .tarjeta-bloqueo h2{margin:10px 0 8px;font-size:30px;color:var(--azul-osc)}
   .tarjeta-bloqueo p{margin:0 0 22px;color:#3d5269;font-size:17px;font-weight:600;line-height:1.45}
   .tarjeta-bloqueo .btn-gigante{width:100%}
+  .espera-timbrado{position:fixed;inset:0;z-index:400;background:rgba(13,42,74,.82);
+    display:flex;align-items:center;justify-content:center;padding:20px}
+  .espera-tarjeta{background:#fff;border-radius:28px;padding:34px 30px;max-width:380px;width:100%;
+    text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+  .espera-icono{font-size:76px;line-height:1;animation:espera-salto .8s ease-in-out infinite alternate}
+  .espera-tarjeta h3{margin:14px 0 6px;font-size:26px;color:var(--azul-osc)}
+  .espera-tarjeta p{margin:0;color:#3d5269;font-weight:600;font-size:16px}
+  .espera-puntos{font-size:30px;letter-spacing:8px;color:var(--verde);font-weight:900}
+  .espera-puntos span{animation:espera-punto 1.2s infinite}
+  .espera-puntos span:nth-child(2){animation-delay:.2s}
+  .espera-puntos span:nth-child(3){animation-delay:.4s}
+  .espera-barra{height:14px;background:#e3edf7;border-radius:99px;overflow:hidden;margin-top:18px}
+  .espera-barra i{display:block;height:100%;width:40%;background:var(--verde);border-radius:99px;
+    animation:espera-corre 1.1s ease-in-out infinite alternate}
+  .espera-segundos{margin-top:12px;font-size:15px;color:#7a8da3;font-weight:700}
+  @keyframes espera-salto{from{transform:translateY(0) rotate(-4deg)}to{transform:translateY(-14px) rotate(4deg)}}
+  @keyframes espera-punto{0%,100%{opacity:.25}50%{opacity:1}}
+  @keyframes espera-corre{from{transform:translateX(-10%)}to{transform:translateX(160%)}}
+  @media (prefers-reduced-motion:reduce){.espera-icono,.espera-puntos span,.espera-barra i{animation:none}}
   @media print{
     body{background:#fff}
+    .espera-timbrado{display:none!important}
     .pantalla-bloqueo{display:none!important}
     .btn-tour-fijo,.tour-capa,.tour-oferta{display:none!important}
     .app,.nav-movil,.no-imprimir{display:none!important}
@@ -3944,20 +3964,58 @@ function tarjetaFacturama(){
   const f=backend.facturama;
   if(!backend.activo||!backend.usuario)
     return `<div class="aviso">🧾 <b>Timbrado:</b> inicia sesión para conectar el timbrado en modo prueba.</div>`;
-  if(f.configurado&&f.modo==="sandbox")
-    return `<div class="ok">🧾 <b>Timbrado conectado en modo prueba.</b><br>
-      En cada factura verás el botón «🧪 TIMBRAR EN MODO PRUEBA». Es una prueba real,
-      pero <b>sin validez ante el SAT</b>. En modo prueba quien factura debe ser el RFC de prueba
-      <b>EKU9003173C9</b> con sus sellos de prueba registrados.</div>`;
   if(f.configurado)
-    return `<div class="ok">🧾 <b>Timbrado activo.</b> Timbrar aquí sí tiene validez fiscal ante el SAT.
-      Revisa los datos de quien factura y sus sellos antes de timbrar.</div>`;
+    return `<div class="ok">🧾 <b>${f.modo==="sandbox"?"Timbrado conectado en modo prueba.":"Timbrado activo."}</b><br>
+      ${f.modo==="sandbox"?"Es una prueba real, pero <b>sin validez ante el SAT</b>.":
+      "Timbrar aquí sí tiene validez fiscal ante el SAT."}</div>
+    ${esAdminUI()?`<div class="desc" style="margin-top:12px"><b>🔏 Sellos de quien factura</b><br>
+      Sube el <b>.cer</b> y el <b>.key</b> y escribe la clave. Solo se mandan al
+      proveedor de timbrado, <b>no se guardan</b> en este sistema.</div>
+    <div class="acciones">
+      <label class="btn sec" style="cursor:pointer">📄 Elegir .cer
+        <input type="file" id="csdCer" accept=".cer" hidden onchange="marcarCsd(this)"></label>
+      <label class="btn sec" style="cursor:pointer">🔑 Elegir .key
+        <input type="file" id="csdKey" accept=".key" hidden onchange="marcarCsd(this)"></label>
+    </div>
+    <div class="campo"><label>Contraseña de los sellos</label>
+      <input type="password" id="csdClave" autocomplete="off" placeholder="La clave de los sellos"></div>
+    <div id="csdAviso"></div>
+    <button class="btn-gigante" onclick="registrarCsd()">🔏 REGISTRAR SELLOS</button>`:""}`;
   return `<div class="aviso">🧾 <b>Timbrado: falta conectar.</b><br>
     Pide a quien instaló el sistema que conecte el timbrado en modo prueba.
     En cuanto esté, aquí dirá «Conectado en modo prueba».<br>
     🔐 Por seguridad, las claves del timbrado <b>nunca se escriben en esta
     pantalla</b> ni se guardan con tus ventas: viven solo en la
     configuración segura del servidor.</div>`;
+}
+function marcarCsd(input){
+  const etiqueta=input.closest("label");
+  if(etiqueta&&input.files[0])etiqueta.firstChild.textContent="✅ "+input.files[0].name+" ";
+}
+function archivoBase64(file){
+  return new Promise((res,rej)=>{const lector=new FileReader();
+    lector.onload=()=>res(String(lector.result).split(",")[1]||"");
+    lector.onerror=rej;lector.readAsDataURL(file);});
+}
+async function registrarCsd(){
+  const aviso=document.getElementById("csdAviso");
+  const cer=document.getElementById("csdCer").files[0];
+  const key=document.getElementById("csdKey").files[0];
+  const clave=document.getElementById("csdClave").value;
+  const rfc=String((datos.emisor||{}).rfc||"").toUpperCase();
+  if(!cer||!key||!clave||rfc.length<12){
+    aviso.innerHTML=`<div class="aviso">Falta el .cer, el .key, la clave o el RFC de quien factura en Ajustes.</div>`;return;
+  }
+  aviso.innerHTML=`<div class="ok">⏳ Registrando sellos…</div>`;
+  try{
+    await api("facturama_registrar_csd",{method:"POST",body:{rfc:rfc,
+      cerBase64:await archivoBase64(cer),keyBase64:await archivoBase64(key),clave:clave}});
+    document.getElementById("csdClave").value="";
+    aviso.innerHTML=`<div class="ok">✅ <b>Sellos registrados</b> para ${esc(rfc)}. Ya puedes timbrar.</div>`;
+    confeti(1);
+  }catch(e){
+    aviso.innerHTML=`<div class="aviso">${esc((e&&e.error)||"No se pudieron registrar los sellos.")}</div>`;
+  }
 }
 function explicarFacturama(){
   abrirModal(`<div class="centrado"><div style="font-size:52px">🧪</div>
@@ -4010,19 +4068,38 @@ function confirmarTimbrarProduccion(id){
     <div class="acciones"><button class="btn sec" onclick="verFactura('${id}')">No, volver</button>
     <button class="btn rojo" onclick="timbrarFacturama('${id}',true)">Sí, timbrar de verdad</button></div>`);
 }
+let esperaTimer=null;
+function mostrarEsperaTimbrado(){
+  ocultarEsperaTimbrado();
+  const capa=document.createElement("div");capa.className="espera-timbrado";capa.id="esperaTimbrado";
+  capa.setAttribute("role","status");capa.setAttribute("aria-live","polite");
+  capa.innerHTML=`<div class="espera-tarjeta"><div class="espera-icono">🧾</div>
+    <h3>Timbrando tu factura</h3><p>Espera tantito, estamos sellándola…</p>
+    <div class="espera-puntos"><span>•</span><span>•</span><span>•</span></div>
+    <div class="espera-barra"><i></i></div>
+    <div class="espera-segundos" id="esperaSegundos">0 segundos</div></div>`;
+  document.body.appendChild(capa);
+  const inicio=Date.now();
+  esperaTimer=setInterval(()=>{const el=document.getElementById("esperaSegundos");
+    if(el)el.textContent=Math.floor((Date.now()-inicio)/1000)+" segundos";},500);
+}
+function ocultarEsperaTimbrado(){
+  if(esperaTimer){clearInterval(esperaTimer);esperaTimer=null;}
+  const capa=document.getElementById("esperaTimbrado");if(capa)capa.remove();
+}
 async function timbrarFacturama(id,confirmacionProduccion){
   const f=facturaDe(id);if(!f||f.facturamaId||f.timbrando)return;
-  f.timbrando=true;verFactura(id);
+  f.timbrando=true;verFactura(id);mostrarEsperaTimbrado();
   try{
     const r=await api("facturama_timbrar",{method:"POST",body:{factura:f,emisor:datos.emisor,
       confirmacionProduccion:!!confirmacionProduccion}});
     f.facturamaId=r.facturamaId;f.uuid=r.uuid;f.modoTimbrado=r.modo;
     f.estadoTimbrado=r.estadoTimbrado;
     f.fechaTimbrado=new Date().toLocaleString("es-MX",{timeZone:"America/Mexico_City"});
-    f.demo=false;delete f.timbrando;
+    f.demo=false;delete f.timbrando;ocultarEsperaTimbrado();
     guardar();pintarTodo();verFactura(id,true);confeti(1.25);
   }catch(e){
-    delete f.timbrando;verFactura(id);
+    delete f.timbrando;ocultarEsperaTimbrado();verFactura(id);
     const caja=document.getElementById("errorFacturama");
     if(caja)caja.innerHTML=`<div class="aviso">${esc((e&&e.error)||"No se pudo timbrar. Inténtalo otra vez.")}</div>`;
   }
