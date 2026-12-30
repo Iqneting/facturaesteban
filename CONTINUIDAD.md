@@ -572,3 +572,21 @@ fuera de `public_html` creándose en paralelo, formato
   Pruebas: node --check sw.js y JS de index OK, gradient=0. No subido a
   GitHub; tras desplegar, verificar en Chrome que entra la versión nueva
   (login sin tache) sin borrar caché a mano.
+
+## Factura.com (2026-12-30, sin desplegar ni timbrar en vivo)
+- Proveedor Factura.com implementado junto a Facturama: `proveedor_timbrado`
+  en config.php fuera de public_html; llaves/serie solo ahí, sin secretos
+  en repo. Acciones genéricas `timbrado_estado/timbrar/cancelar/descargar`;
+  acciones `facturama_*` conservadas.
+- Endpoints oficiales verificados: clientes `GET /v1/clients/rfc/{RFC}` y
+  `POST /v1/clients/create`; CFDI/global/nota/complemento
+  `POST /v4/cfdi40/create`; cancelar `POST /v4/cfdi40/{uid}/cancel`;
+  listado `GET /v4/cfdi/list`. Headers F-PLUGIN/F-Api-Key/F-Secret-Key.
+- Receptor se busca por RFC y solo se reutiliza con CP+régimen exactos;
+  si no, se crea. NumOrder estable por factura para no duplicar reintentos.
+- Descarga XML/PDF Factura.com: la doc oficial verificada no publica
+  endpoint directo; se busca URL en el listado oficial y, si no viene,
+  error claro para bajarlo del historial. Pendiente confirmar en vivo.
+- Falta: poner llaves+serie(s)+correo respaldo en config del servidor,
+  desplegar y matriz real (público, RFC, PPD, descuento, nota, complemento,
+  cancelar, XML/PDF, recarga) antes de decir que factura en producción.

@@ -2826,7 +2826,7 @@ function pintarFacturas(){
       <div class="avatar">🧾</div>
       <div><div class="principal">${esc(f.folio)} · ${esc(f.receptor.razonSocial)}</div>
       <div class="detalle">${esc(f.fecha)} · Venta ${esc(f.ventaFolio)} · ${esc(f.sucursalEmoji||"🏪")} ${esc(f.sucursalNombre||"Matriz")} · ${esc(f.receptor.rfc)}</div>
-      <span class="estado ${f.estado}">${f.estado==="cancelada"?"CANCELADA":f.facturamaId?(f.modoTimbrado!=="produccion"?"🧪 MODO PRUEBA":"TIMBRADA"):"DE PRUEBA"}</span></div>
+      <span class="estado ${f.estado}">${f.estado==="cancelada"?"CANCELADA":idTimbrado(f)?(f.modoTimbrado!=="produccion"?"🧪 MODO PRUEBA":"TIMBRADA"):"DE PRUEBA"}</span></div>
       <div class="importe">${dinero(f.total)}</div></button>`).join(""):
     `<div class="vacio"><div class="grande">📄</div><b>Sin facturas aquí</b>
      Las facturas nacen desde una venta: vende y toca Facturar.</div>`;
@@ -2861,11 +2861,11 @@ function verFactura(id,recien){
     ?f.emisor:datos.emisor;
   abrirModal(`
     ${recien?`<div class="centrado no-imprimir">${htmlCheck()}</div>
-      <div class="ok exito no-imprimir">${f.facturamaId
+      <div class="ok exito no-imprimir">${idTimbrado(f)
         ?(f.modoTimbrado!=="produccion"?"🧪 ¡Timbrada en modo prueba!<br>Folio de prueba, sin validez ante el SAT.":"🧾 ¡Factura timbrada!")
         :"¡Factura generada desde la venta "+esc(f.ventaFolio)+"!<br>Toca 🧪 TIMBRAR EN MODO PRUEBA para probarla."}</div>`:""}
     <div class="factura-doc ${recien?"recien":""}">
-      <div class="sello-demo">${f.facturamaId?(f.modoTimbrado!=="produccion"?"MODO PRUEBA":"TIMBRADA") :"PRUEBA"}</div>
+      <div class="sello-demo">${idTimbrado(f)?(f.modoTimbrado!=="produccion"?"MODO PRUEBA":"TIMBRADA") :"PRUEBA"}</div>
       <div style="display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap">
         <div><h4>${f.tipoDocumento==="notaCredito"?"NOTA DE CRÉDITO":f.tipoDocumento==="complementoPago"?"COMPLEMENTO DE PAGO":f.tipoDocumento==="global"?"FACTURA GLOBAL":"FACTURA"}</h4><div class="detalle">Folio: ${esc((f.serie?f.serie+"-":"")+f.folio)} · Venta ${esc(f.ventaFolio)}</div></div>
         <div class="detalle">Fecha de emisión: ${esc(f.fecha)}<br>Folio fiscal: ${esc(f.uuid)}</div>
@@ -2923,16 +2923,16 @@ function verFactura(id,recien){
           <div class="sello"><b>Cadena original (prueba):</b><br>||1.1|${esc(f.uuid)}|${esc(f.fecha)}|PRUEBA||</div>
         </div>
       </div>
-      <p class="detalle centrado">Representación impresa de un CFDI 4.0 · ${f.facturamaId?(f.modoTimbrado!=="produccion"?"Modo prueba · sin validez ante el SAT":"Timbrada"):"Documento de prueba, sin validez fiscal"}</p>
+      <p class="detalle centrado">Representación impresa de un CFDI 4.0 · ${idTimbrado(f)?(f.modoTimbrado!=="produccion"?"Modo prueba · sin validez ante el SAT":"Timbrada"):"Documento de prueba, sin validez fiscal"}</p>
     </div>
     ${bloqueFacturama(f)}
     <div class="acciones no-imprimir">
-      ${f.facturamaId?"":`<button class="btn verde" onclick="descargarXml('${f.id}')">⬇️ Descargar XML de prueba</button>`}
+      ${idTimbrado(f)?"":`<button class="btn verde" onclick="descargarXml('${f.id}')">⬇️ Descargar XML de prueba</button>`}
       ${r.email?`<a class="btn sec" style="text-decoration:none;display:inline-block" href="mailto:${esc(r.email)}?subject=${encodeURIComponent("Tu factura "+f.folio)}&body=${encodeURIComponent("Hola, tu factura "+f.folio+" por "+dinero(f.total)+" (modo prueba).")}">✉️ Enviar por correo</a>`:""}
       <button class="btn sec" onclick="window.print()">🖨️ Imprimir</button>
       <button class="btn sec" onclick="compartirFactura('${f.id}')">💬 WhatsApp</button>
       ${esAdminUI()&&f.estado!=="cancelada"&&(f.tipoDocumento||"factura")==="factura"?`<button class="btn sec" onclick="notaCredito('${f.id}')">↩️ Nota de crédito</button>`:""}
-      ${esAdminUI()&&f.estado!=="cancelada"&&!f.facturamaId?`<button class="btn sec" onclick="abrirEditarReceptor('${f.id}')">✏️ Corregir datos</button>
+      ${esAdminUI()&&f.estado!=="cancelada"&&!idTimbrado(f)?`<button class="btn sec" onclick="abrirEditarReceptor('${f.id}')">✏️ Corregir datos</button>
       <button class="btn rojo" onclick="confirmarCancelarFactura('${f.id}')">Cancelar factura</button>`:""}
       <button class="btn sec" onclick="cerrarModal()">Cerrar</button>
     </div>`);
@@ -3706,7 +3706,7 @@ async function escanearCodigo(){
    Demo local solo si api.php confirma que no hay configuración. */
 let backend={activo:false,usuario:null,csrf:"",version:0,sincronizando:false,pendiente:false,temporizador:null,ultimo:null,reintento:null,
   bloqueado:true,demo:false,crearAdmin:false,
-  facturama:{configurado:false,modo:"sandbox",cargado:false}};
+  facturama:{configurado:false,modo:"sandbox",proveedor:"facturama",cargado:false}};
 /* Decisión de acceso (pura, probada): con servidor configurado nunca hay
    bypass. Demo local solo si api.php confirma que NO hay configuración
    (o archivo/localhost sin haber usado servidor); si ya hubo servidor,
@@ -3954,13 +3954,16 @@ async function sincronizarAhora(){
   return false;
 }
 
-/* ===== Facturama sandbox (credenciales solo en config.php del servidor) ===== */
+/* ===== Timbrado Factura.com / Facturama (credenciales solo en config.php) ===== */
+function idTimbrado(f){return (f&&(f.proveedorId||f.facturacomUid||f.facturamaId))||"";}
+function proveedorDeFactura(f){return (f&&f.proveedorTimbrado)||backend.facturama.proveedor||"facturama";}
 async function cargarFacturamaEstado(){
   if(!backend.activo||!backend.usuario)return;
   try{
-    const r=await api("facturama_estado");
-    backend.facturama={configurado:!!r.configurado,modo:r.modo||"sandbox",cargado:true};
-  }catch(e){backend.facturama={configurado:false,modo:"sandbox",cargado:true};}
+    const r=await api("timbrado_estado");
+    backend.facturama={configurado:!!r.configurado,modo:r.modo||"sandbox",
+      proveedor:r.proveedor||"facturama",cargado:true};
+  }catch(e){backend.facturama={configurado:false,modo:"sandbox",proveedor:"facturama",cargado:true};}
 }
 function tarjetaFacturama(){
   const f=backend.facturama;
@@ -3969,8 +3972,8 @@ function tarjetaFacturama(){
   if(f.configurado)
     return `<div class="ok">🧾 <b>${f.modo==="sandbox"?"Timbrado conectado en modo prueba.":"Timbrado activo."}</b><br>
       ${f.modo==="sandbox"?"Es una prueba real, pero <b>sin validez ante el SAT</b>.":
-      "Timbrar aquí sí tiene validez fiscal ante el SAT."}</div>
-    ${esAdminUI()?`<div class="desc" style="margin-top:12px"><b>🔏 Sellos de quien factura</b><br>
+      "Timbrar aquí sí tiene validez fiscal ante el SAT."}${f.proveedor==="facturacom"?"<br>Proveedor: <b>Factura.com</b>. Los sellos se cargan en su panel.":""}</div>
+    ${esAdminUI()&&f.proveedor!=="facturacom"?`<div class="desc" style="margin-top:12px"><b>🔏 Sellos de quien factura</b><br>
       Sube el <b>.cer</b> y el <b>.key</b> y escribe la clave. Solo se mandan al
       proveedor de timbrado, <b>no se guardan</b> en este sistema.</div>
     <div class="acciones">
@@ -4028,7 +4031,7 @@ function explicarFacturama(){
 }
 function bloqueFacturama(f){
   const fm=backend.facturama;
-  if(f.facturamaId){
+  if(idTimbrado(f)){
     const sandbox=f.modoTimbrado!=="produccion";
     const cancelada=f.estadoTimbrado&&f.estadoTimbrado.indexOf("cancelada")===0;
     return `<div class="${cancelada?"aviso":"ok"} no-imprimir">
@@ -4088,12 +4091,17 @@ function ocultarEsperaTimbrado(){
   const capa=document.getElementById("esperaTimbrado");if(capa)capa.remove();
 }
 async function timbrarFacturama(id,confirmacionProduccion){
-  const f=facturaDe(id);if(!f||f.facturamaId||f.timbrando)return;
+  const f=facturaDe(id);if(!f||idTimbrado(f)||f.timbrando)return;
   f.timbrando=true;verFactura(id);mostrarEsperaTimbrado();
   try{
-    const r=await api("facturama_timbrar",{method:"POST",body:{factura:f,emisor:datos.emisor,
+    const r=await api("timbrado_timbrar",{method:"POST",body:{factura:f,emisor:datos.emisor,
       confirmacionProduccion:!!confirmacionProduccion}});
-    f.facturamaId=r.facturamaId;f.uuid=r.uuid;f.modoTimbrado=r.modo;
+    f.proveedorTimbrado=r.proveedor;f.proveedorId=r.proveedorId;
+    if(r.facturamaId)f.facturamaId=r.facturamaId;
+    if(r.facturacomUid)f.facturacomUid=r.facturacomUid;
+    if(r.serieProveedor)f.serieProveedor=r.serieProveedor;
+    if(r.folioProveedor)f.folioProveedor=r.folioProveedor;
+    f.uuid=r.uuid;f.modoTimbrado=r.modo;
     f.estadoTimbrado=r.estadoTimbrado;
     f.fechaTimbrado=new Date().toLocaleString("es-MX",{timeZone:"America/Mexico_City"});
     f.demo=false;delete f.timbrando;ocultarEsperaTimbrado();
@@ -4105,10 +4113,12 @@ async function timbrarFacturama(id,confirmacionProduccion){
   }
 }
 async function descargarFacturama(id,formato){
-  const f=facturaDe(id);if(!f||!f.facturamaId)return;
+  const f=facturaDe(id);if(!f||!idTimbrado(f))return;
   try{
-    const r=await api("facturama_descargar",{method:"POST",
-      body:{facturamaId:f.facturamaId,formato:formato}});
+    const r=await api("timbrado_descargar",{method:"POST",
+      body:{proveedor:proveedorDeFactura(f),proveedorId:idTimbrado(f),
+        facturamaId:f.facturamaId||"",facturacomUid:f.facturacomUid||"",
+        uuid:f.uuid||"",rfcReceptor:(f.receptor||{}).rfc||"",formato:formato}});
     const bin=atob(r.contenidoBase64);const bytes=new Uint8Array(bin.length);
     for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
     const url=URL.createObjectURL(new Blob([bytes],{type:r.contentType}));
@@ -4132,9 +4142,12 @@ function confirmarCancelarFacturama(id){
     <button class="btn rojo" onclick="cancelarFacturama('${id}')">Sí, cancelar</button></div>`);
 }
 async function cancelarFacturama(id){
-  const f=facturaDe(id);if(!f||!f.facturamaId)return;
+  const f=facturaDe(id);if(!f||!idTimbrado(f))return;
   try{
-    await api("facturama_cancelar",{method:"POST",body:{facturamaId:f.facturamaId,motivo:f.motivoSat||"02",uuidSustituto:f.folioSustituido||""}});
+    await api("timbrado_cancelar",{method:"POST",body:{proveedor:proveedorDeFactura(f),
+      proveedorId:idTimbrado(f),facturamaId:f.facturamaId||"",
+      facturacomUid:f.facturacomUid||"",uuid:f.uuid||"",
+      motivo:f.motivoSat||"02",uuidSustituto:f.folioSustituido||""}});
     f.estadoTimbrado=f.modoTimbrado!=="produccion"?"cancelada-sandbox":"cancelada";
     f.estado="cancelada";
     const v=ventaDe(f.ventaId);
@@ -5168,7 +5181,7 @@ function compartirVenta(id){
 function compartirFactura(id){
   const f=facturaDe(id);
   const texto=`Tu factura ${f.folio} por ${dinero(f.total)} · ${f.fecha}`+
-    (f.facturamaId&&f.modoTimbrado==="produccion"?"":`\n(Modo prueba, sin validez ante el SAT)`);
+    (idTimbrado(f)&&f.modoTimbrado==="produccion"?"":`\n(Modo prueba, sin validez ante el SAT)`);
   const c=datos.clientes.find(x=>x.rfc===f.receptor.rfc);
   compartirWhatsApp(texto,c?c.telefono:"");
 }

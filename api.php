@@ -258,7 +258,9 @@ function verificarCodigo2fa(PDO $pdo, array $cfg, int $usuarioId, string $codigo
 function quitarSecretosEstado($valor) {
     if (!is_array($valor)) return $valor;
     $prohibidas = ['facturama_password', 'facturama_usuario', 'facturamaPassword',
-                   'claveApi', 'apiKey', 'api_key', 'secreto_2fa', 'totp_secret'];
+                   'claveApi', 'apiKey', 'api_key', 'secreto_2fa', 'totp_secret',
+                   'facturacom_api_key', 'facturacom_secret_key', 'facturacomApiKey',
+                   'facturacomSecretKey', 'F-Api-Key', 'F-Secret-Key'];
     $salida = [];
     foreach ($valor as $k => $v) {
         if (in_array((string)$k, $prohibidas, true)) continue;
@@ -1333,7 +1335,7 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
     if ($conceptos && abs($sumaTotal - $totalFactura) > 0.05) {
         $errores[] = 'que el total de conceptos ($' . number_format($sumaTotal, 2) .
                      ') coincida con el total de la factura ($' . number_format($totalFactura, 2) .
-                     '); ISR, intereses o puntos aún no se mandan a Facturama en esta etapa';
+                     '); revisa descuento, ISR, IEPS, intereses o puntos';
     }
     if ($errores) return [null, array_values(array_unique($errores)), $avisos];
     $tipoDocumento = (string)($factura['tipoDocumento'] ?? 'factura');
@@ -1471,6 +1473,292 @@ function facturamaErrorClaro(?array $json, int $http, string $modo): string {
     $detalle = trim(implode(' ', array_unique($partes)));
     return 'El timbrado fue rechazado' .
            ($detalle !== '' ? ': ' . mb_substr($detalle, 0, 600) : ' (HTTP ' . $http . ').');
+}
+
+
+// ---------- Factura.com (API v4 / clientes v1) ----------
+// Credenciales SOLO desde config.php fuera de public_html:
+// proveedor_timbrado ('facturama'|'facturacom'), facturacom_api_key,
+// facturacom_secret_key, facturacom_serie_id. Opcionales:
+// facturacom_modo ('produccion' por defecto|'sandbox'),
+// facturacom_serie_nota_credito_id, facturacom_serie_complemento_id,
+// facturacom_email_respaldo (requerido por Factura.com al crear receptor
+// sin correo, p. ej. público en general; no se envía correo del CFDI).
+// Docs oficiales verificadas 2026-12-30: factura.com/apidocs/
+// crear-cfdi-40, crear-cfdi-global-40, complementos-de-pago, clientes,
+// cancelar-cfdi-40, listar-cfdis y catalogos.
+function proveedorTimbrado(array $cfg): string {
+    $p = strtolower(trim((string)($cfg['proveedor_timbrado'] ?? '')));
+    if ($p === 'facturacom' || $p === 'factura.com') return 'facturacom';
+    if ($p === 'facturama') return 'facturama';
+    // Sin proveedor explícito se conserva Facturama (no romper lo actual),
+    // salvo que solo Factura.com esté configurado.
+    $fc = facturacomConfig($cfg); $fm = facturamaConfig($cfg);
+    if ($fc['configurado'] && ($fm['usuario'] === '' || $fm['password'] === '')) return 'facturacom';
+    return 'facturama';
+}
+function facturacomConfig(array $cfg): array {
+    $modo = (($cfg['facturacom_modo'] ?? 'produccion') === 'sandbox') ? 'sandbox' : 'produccion';
+    $serie = (int)($cfg['facturacom_serie_id'] ?? 0);
+    $apiKey = trim((string)($cfg['facturacom_api_key'] ?? ''));
+    $secret = trim((string)($cfg['facturacom_secret_key'] ?? ''));
+    return [
+        'apiKey' => $apiKey, 'secretKey' => $secret, 'serieId' => $serie,
+        'serieNotaCreditoId' => (int)($cfg['facturacom_serie_nota_credito_id'] ?? 0) ?: $serie,
+        'serieComplementoId' => (int)($cfg['facturacom_serie_complemento_id'] ?? 0) ?: $serie,
+        'emailRespaldo' => trim((string)($cfg['facturacom_email_respaldo'] ?? '')),
+        'modo' => $modo,
+        'host' => $modo === 'sandbox' ? 'https://sandbox.factura.com/api' : 'https://api.factura.com',
+        'configurado' => $apiKey !== '' && $secret !== '' && $serie > 0,
+    ];
+}
+function facturacomExigirConfig(array $cfg): array {
+    $f = facturacomConfig($cfg);
+    if (!$f['configurado']) {
+        errorJson('Falta conectar Factura.com: llaves API y serie en la configuración segura del servidor.', 503);
+    }
+    return $f;
+}
+function facturacomLlamar(array $f, string $metodo, string $ruta, ?array $payload = null): array {
+    if (!function_exists('curl_init')) errorJson('No se pudo conectar con Factura.com.', 503);
+    $ch = curl_init($f['host'] . $ruta);
+    $opciones = [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $metodo,
+        CURLOPT_TIMEOUT => 45, CURLOPT_CONNECTTIMEOUT => 10,
+        CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
+        CURLOPT_HTTPHEADER => [
+            'Content-Type: application/json', 'Accept: application/json',
+            // Valor público de la documentación oficial de Factura.com.
+            'F-PLUGIN: 9d4095c8f7ed5785cb14c0e3b033eeb8252416ed',
+            'F-Api-Key: ' . $f['apiKey'], 'F-Secret-Key: ' . $f['secretKey'],
+        ],
+    ];
+    if ($payload !== null) $opciones[CURLOPT_POSTFIELDS] = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    curl_setopt_array($ch, $opciones);
+    $crudo = curl_exec($ch);
+    $http = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $falloRed = curl_errno($ch) !== 0;
+    curl_close($ch);
+    if ($falloRed || $crudo === false) {
+        errorJson('No se pudo conectar con Factura.com. Revisa la conexión e inténtalo otra vez; no se duplicó el timbrado.', 502);
+    }
+    $json = json_decode((string)$crudo, true);
+    return [$http, is_array($json) ? $json : null, (string)$crudo];
+}
+function facturacomEsError(?array $json, int $http): bool {
+    if ($http < 200 || $http >= 300) return true;
+    if (!$json) return true;
+    $r = strtolower((string)($json['response'] ?? $json['status'] ?? ''));
+    return $r === 'error';
+}
+function facturacomErrorClaro(?array $json, int $http): string {
+    $partes = [];
+    $buscar = function ($v) use (&$buscar, &$partes) {
+        if (is_string($v) && trim($v) !== '' && strlen($v) < 900) $partes[] = trim($v);
+        elseif (is_array($v)) foreach ($v as $x) $buscar($x);
+    };
+    if ($json) {
+        foreach (['message', 'Message', 'error', 'messageDetail', 'detail'] as $k) {
+            if (isset($json[$k])) $buscar($json[$k]);
+        }
+    }
+    if ($http === 401 || $http === 403) $partes[] = 'las llaves API de Factura.com fueron rechazadas o falta permiso Desarrolladores/API';
+    $detalle = trim(implode(' ', array_unique($partes)));
+    // Nunca devolver XML completo ni posibles secretos en el error visible.
+    $detalle = preg_replace('/<\?xml.*$/s', '', $detalle);
+    return 'Factura.com rechazó la operación' .
+        ($detalle !== '' ? ': ' . mb_substr(trim($detalle), 0, 700) : ' (HTTP ' . $http . ').');
+}
+function facturacomListaClientes(?array $json): array {
+    if (!$json) return [];
+    foreach (['data', 'Data', 'clientes', 'Clientes'] as $k) {
+        if (isset($json[$k]) && is_array($json[$k])) {
+            return array_is_list($json[$k]) ? $json[$k] : [$json[$k]];
+        }
+    }
+    return isset($json['UID']) ? [$json] : [];
+}
+function facturacomClienteUid(array $f, array $factura, array $emisor, array $receiver): string {
+    $rfc = strtoupper(trim((string)($receiver['Rfc'] ?? '')));
+    $razon = trim((string)($receiver['Name'] ?? ''));
+    $cp = trim((string)($receiver['TaxZipCode'] ?? ''));
+    $regimen = trim((string)($receiver['FiscalRegime'] ?? '616'));
+    $uso = trim((string)($receiver['CfdiUse'] ?? 'G03'));
+    [$http, $json] = facturacomLlamar($f, 'GET', '/v1/clients/rfc/' . rawurlencode($rfc));
+    if (!facturacomEsError($json, $http)) {
+        $candidatos = facturacomListaClientes($json);
+        $mejor = null; $mejorPuntos = -1;
+        foreach ($candidatos as $c) {
+            if (!is_array($c) || empty($c['UID'])) continue;
+            if (strtoupper((string)($c['RFC'] ?? '')) !== $rfc) continue;
+            $puntos = 0;
+            if ((string)($c['CodigoPostal'] ?? '') === $cp) $puntos += 4;
+            if ((string)($c['RegimenId'] ?? '') === $regimen) $puntos += 2;
+            if (strtoupper(trim((string)($c['RazonSocial'] ?? ''))) === strtoupper($razon)) $puntos += 2;
+            if ($puntos > $mejorPuntos) { $mejorPuntos = $puntos; $mejor = $c; }
+        }
+        // Solo reutilizar si CP y régimen coinciden: el domicilio fiscal
+        // del receptor sale del catálogo de Factura.com.
+        if ($mejor && $mejorPuntos >= 6) return (string)$mejor['UID'];
+    }
+    $receptor = is_array($factura['receptor'] ?? null) ? $factura['receptor'] : [];
+    $email = trim((string)($receptor['email'] ?? $receptor['correo'] ?? ''));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $email = $f['emailRespaldo'];
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        errorJson('Falta el correo del receptor para registrarlo en Factura.com (o el correo de respaldo en la configuración segura).', 422);
+    }
+    $esExtranjero = $rfc === 'XEXX010101000';
+    $pais = strtoupper(trim((string)($receptor['pais'] ?? '')));
+    if ($pais === '') $pais = $esExtranjero ? '' : 'MEX';
+    if ($pais === '') errorJson('Falta el país de residencia fiscal del receptor extranjero.', 422);
+    $payload = [
+        'rfc' => $rfc, 'razons' => $razon, 'codpos' => $cp,
+        'email' => $email, 'usocfdi' => $uso, 'regimen' => $regimen,
+        'pais' => $pais,
+    ];
+    if (!empty($receptor['direccion'])) $payload['calle'] = mb_substr((string)$receptor['direccion'], 0, 200);
+    if (!empty($receptor['telefono'])) $payload['telefono'] = (string)$receptor['telefono'];
+    if (!empty($receptor['numRegIdTrib'])) $payload['numregidtrib'] = (string)$receptor['numRegIdTrib'];
+    [$http, $json] = facturacomLlamar($f, 'POST', '/v1/clients/create', $payload);
+    if (facturacomEsError($json, $http)) errorJson(facturacomErrorClaro($json, $http), 502);
+    $uid = $json['UID'] ?? $json['uid'] ?? $json['data']['UID'] ?? $json['Data']['UID'] ?? null;
+    if (!$uid) {
+        // Algunos despliegues responden solo éxito: rebuscar por RFC.
+        [$http2, $json2] = facturacomLlamar($f, 'GET', '/v1/clients/rfc/' . rawurlencode($rfc));
+        foreach (facturacomListaClientes($json2) as $c) {
+            if ((string)($c['CodigoPostal'] ?? '') === $cp && !empty($c['UID'])) { $uid = $c['UID']; break; }
+        }
+    }
+    if (!$uid) errorJson('Factura.com creó el receptor pero no devolvió su UID. Inténtalo otra vez.', 502);
+    return (string)$uid;
+}
+function facturacomConceptos(array $items): array {
+    $conceptos = [];
+    foreach ($items as $it) {
+        $traslados = []; $retenidos = [];
+        foreach ((array)($it['Taxes'] ?? []) as $tax) {
+            $nombre = strtoupper((string)($tax['Name'] ?? ''));
+            $nodo = [
+                'Base' => number_format((float)($tax['Base'] ?? 0), 6, '.', ''),
+                'Impuesto' => $nombre === 'ISR' ? '001' : ($nombre === 'IEPS' ? '003' : '002'),
+                'TipoFactor' => 'Tasa',
+                'TasaOCuota' => number_format((float)($tax['Rate'] ?? 0), 6, '.', ''),
+                'Importe' => number_format((float)($tax['Total'] ?? 0), 6, '.', ''),
+            ];
+            if (!empty($tax['IsRetention'])) $retenidos[] = $nodo; else $traslados[] = $nodo;
+        }
+        $unidad = trim((string)($it['Unit'] ?? 'Pieza'));
+        $unidad = trim(preg_replace('/^[A-Z0-9]+\s*·\s*/u', '', $unidad)) ?: 'Pieza';
+        $conceptos[] = [
+            'ClaveProdServ' => (string)($it['ProductCode'] ?? '01010101'),
+            'Cantidad' => number_format((float)($it['Quantity'] ?? 1), 6, '.', ''),
+            'ClaveUnidad' => (string)($it['UnitCode'] ?? 'H87'),
+            'Unidad' => $unidad,
+            'Descripcion' => (string)($it['Description'] ?? 'Concepto'),
+            'ValorUnitario' => number_format((float)($it['UnitPrice'] ?? 0), 6, '.', ''),
+            'Importe' => number_format((float)($it['Subtotal'] ?? 0), 6, '.', ''),
+            'Descuento' => number_format((float)($it['Discount'] ?? 0), 6, '.', ''),
+            'ObjetoImp' => (string)($it['TaxObject'] ?? '02'),
+            'Impuestos' => ['Traslados' => $traslados, 'Retenidos' => $retenidos, 'Locales' => []],
+        ];
+    }
+    return $conceptos;
+}
+function armarPayloadFacturacom(array $f, array $factura, array $emisor): array {
+    // Reutiliza validación/cálculos ya auditados del payload Facturama.
+    [$base, $errores] = armarPayloadFacturama($factura, $emisor, $f['modo']);
+    if ($base === null) return [null, $errores];
+    $uid = facturacomClienteUid($f, $factura, $emisor, $base['Receiver']);
+    $tipo = (string)($factura['tipoDocumento'] ?? 'factura');
+    $receptor = ['UID' => $uid, 'RegimenFiscalR' => (string)$base['Receiver']['FiscalRegime']];
+    $rec = is_array($factura['receptor'] ?? null) ? $factura['receptor'] : [];
+    if (!empty($rec['residenciaFiscal'])) $receptor['ResidenciaFiscal'] = (string)$rec['residenciaFiscal'];
+    elseif (!empty($rec['numRegIdTrib'])) $receptor['ResidenciaFiscal'] = (string)$rec['numRegIdTrib'];
+    // NumOrder estable: Factura.com rechaza órdenes repetidas, así un
+    // reintento por red no crea un segundo CFDI de la misma factura.
+    $numOrder = 'IQ-' . substr(hash('sha256', (string)($factura['idempotencyKey'] ?? $factura['id'] ?? $factura['folio'] ?? '')), 0, 28);
+    $comun = [
+        'Receptor' => $receptor,
+        'RegimenFiscal' => (int)$base['Issuer']['FiscalRegime'],
+        'Serie' => $tipo === 'notaCredito' ? $f['serieNotaCreditoId']
+            : ($tipo === 'complementoPago' ? $f['serieComplementoId'] : $f['serieId']),
+        'LugarExpedicion' => (string)$base['ExpeditionPlace'],
+        'NumOrder' => $numOrder,
+        'EnviarCorreo' => false,
+    ];
+    if ($tipo === 'complementoPago') {
+        $pagoBase = $base['Complement']['Payments'][0];
+        $rel = $pagoBase['RelatedDocuments'][0];
+        $traslados = []; $retenidos = [];
+        foreach ((array)($rel['Taxes'] ?? []) as $tax) {
+            $nodo = [
+                'Base' => number_format((float)$tax['Base'], 6, '.', ''),
+                'Impuesto' => strtoupper((string)$tax['Name']) === 'ISR' ? '001' : '002',
+                'TipoFactor' => 'Tasa',
+                'TasaOCuota' => number_format((float)$tax['Rate'], 6, '.', ''),
+                'Importe' => number_format((float)$tax['Total'], 6, '.', ''),
+            ];
+            if (!empty($tax['IsRetention'])) $retenidos[] = $nodo; else $traslados[] = $nodo;
+        }
+        return [array_merge($comun, [
+            'TipoCfdi' => 'pago', 'UsoCFDI' => 'CP01', 'Moneda' => 'XXX',
+            'Conceptos' => [[
+                'ClaveProdServ' => '84111506', 'Cantidad' => '1',
+                'ClaveUnidad' => 'ACT', 'Descripcion' => 'Pago',
+                'ValorUnitario' => '0', 'Importe' => '0',
+            ]],
+            'Pagos' => [[
+                'FechaPago' => (string)$pagoBase['Date'],
+                'FormaDePagoP' => (string)$pagoBase['PaymentForm'],
+                'MonedaP' => 'MXN', 'TipoCambioP' => '1',
+                'Monto' => number_format((float)$pagoBase['Amount'], 2, '.', ''),
+                'DoctoRelacionado' => [[
+                    'IdDocumento' => (string)$rel['Uuid'],
+                    'Serie' => (string)($rel['Serie'] ?? ''),
+                    'Folio' => (string)($rel['Folio'] ?? ''),
+                    'MonedaDR' => 'MXN', 'EquivalenciaDR' => '1',
+                    'NumParcialidad' => (string)$rel['PartialityNumber'],
+                    'ImpSaldoAnt' => number_format((float)$rel['PreviousBalanceAmount'], 2, '.', ''),
+                    'ImpPagado' => number_format((float)$rel['AmountPaid'], 2, '.', ''),
+                    'ImpSaldoInsoluto' => number_format((float)$rel['ImpSaldoInsoluto'], 6, '.', ''),
+                    'Impuestos' => ['Traslados' => $traslados, 'Retenidos' => $retenidos],
+                ]],
+            ]],
+        ]), []];
+    }
+    $payload = array_merge($comun, [
+        'TipoDocumento' => $tipo === 'notaCredito' ? 'nota_credito' : 'factura',
+        'Conceptos' => facturacomConceptos($base['Items']),
+        'UsoCFDI' => (string)$base['Receiver']['CfdiUse'],
+        'FormaPago' => (string)$base['PaymentForm'],
+        'MetodoPago' => (string)$base['PaymentMethod'],
+        'Moneda' => 'MXN',
+    ]);
+    if (!empty($factura['notas'])) $payload['Comentarios'] = mb_substr((string)$factura['notas'], 0, 500);
+    if ($tipo === 'notaCredito') {
+        $payload['CfdiRelacionados'] = [
+            'TipoRelacion' => '01',
+            'UUID' => [(string)$base['CfdiRelations'][0]['Cfdi'][0]['Uuid']],
+        ];
+    }
+    if (!empty($base['GlobalInformation'])) {
+        $g = $base['GlobalInformation'];
+        $payload['InformacionGlobal'] = [
+            'Periodicidad' => (string)$g['Periodicity'],
+            'Meses' => (string)$g['Months'],
+            'Año' => (string)$g['Year'],
+        ];
+    }
+    return [$payload, []];
+}
+function facturacomExtraerTimbre(?array $json): array {
+    if (!$json) return [null, null, null, null];
+    $uuid = $json['UUID'] ?? $json['uuid'] ?? $json['SAT']['UUID'] ?? null;
+    $uid = $json['uid'] ?? $json['UID'] ?? $json['invoice_uid'] ?? null;
+    $serie = $json['INV']['Serie'] ?? null;
+    $folio = $json['INV']['Folio'] ?? null;
+    return [$uid ? (string)$uid : null, $uuid ? (string)$uuid : null,
+            $serie ? (string)$serie : null, $folio !== null ? (string)$folio : null];
 }
 
 // ---------- Enrutador ----------
@@ -2194,6 +2482,189 @@ try {
                 errorJson('No se pudo descargar el archivo ' . strtoupper($formato) . '.', 502);
             }
             responder(['ok' => true, 'formato' => $formato,
+                       'contentType' => $formato === 'pdf' ? 'application/pdf' : 'text/xml',
+                       'contenidoBase64' => $contenido]);
+        }
+
+
+        case 'timbrado_estado': {
+            exigirSesion(); exigirCsrf();
+            $proveedor = proveedorTimbrado($cfg);
+            if ($proveedor === 'facturacom') {
+                $f = facturacomConfig($cfg);
+                responder(['ok' => true, 'proveedor' => 'facturacom',
+                           'configurado' => $f['configurado'], 'modo' => $f['modo']]);
+            }
+            $f = facturamaConfig($cfg);
+            responder(['ok' => true, 'proveedor' => 'facturama',
+                       'configurado' => $f['usuario'] !== '' && $f['password'] !== '',
+                       'modo' => $f['modo']]);
+        }
+
+        case 'timbrado_timbrar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirSesion(); exigirCsrf();
+            $in = cuerpoJson();
+            $factura = is_array($in['factura'] ?? null) ? $in['factura'] : [];
+            $emisor = is_array($in['emisor'] ?? null) ? $in['emisor'] : [];
+            if (!empty($factura['facturamaId']) || !empty($factura['facturacomUid']) || !empty($factura['proveedorId'])) {
+                errorJson('Esta factura ya está timbrada. No se duplica.', 409);
+            }
+            $proveedor = proveedorTimbrado($cfg);
+            if ($proveedor === 'facturama') {
+                // Reutiliza el flujo Facturama existente sin cambiarlo:
+                // se reenvía internamente con los mismos datos.
+                $f = facturamaExigirConfig($cfg);
+                if ($f['modo'] === 'produccion') {
+                    if (!esAdmin($u)) errorJson('Solo un administrador puede timbrar de verdad.', 403);
+                    if (empty($in['confirmacionProduccion'])) errorJson('Timbrar de verdad tiene validez fiscal: confírmalo explícitamente.', 422);
+                }
+                [$payload, $errores, $avisos] = armarPayloadFacturama($factura, $emisor, $f['modo']);
+                if ($payload === null) errorJson('Falta ' . implode(', ', $errores) . '.', 422);
+                [$http, $json] = facturamaLlamar($f, 'POST', '/api-lite/4/cfdis', $payload);
+                $uuid = $json['Complement']['TaxStamp']['Uuid'] ?? $json['TaxStamp']['Uuid'] ?? null;
+                $id = $json['Id'] ?? null;
+                if ($http < 200 || $http >= 300 || !$id || !$uuid) errorJson(facturamaErrorClaro($json, $http, $f['modo']), 502);
+                auditar($pdo, (int)$u['id'], 'timbrado_timbrar', 'facturas', [
+                    'proveedor' => 'facturama', 'folio' => (string)($factura['folio'] ?? ''),
+                    'modo' => $f['modo'], 'uuid' => $uuid,
+                ]);
+                responder(['ok' => true, 'proveedor' => 'facturama', 'proveedorId' => $id,
+                           'facturamaId' => $id, 'uuid' => $uuid, 'modo' => $f['modo'],
+                           'estadoTimbrado' => $f['modo'] === 'sandbox' ? 'timbrada-sandbox' : 'timbrada',
+                           'avisos' => $avisos]);
+            }
+            $f = facturacomExigirConfig($cfg);
+            if ($f['modo'] === 'produccion') {
+                if (!esAdmin($u)) errorJson('Solo un administrador puede timbrar de verdad.', 403);
+                if (empty($in['confirmacionProduccion'])) errorJson('Timbrar de verdad tiene validez fiscal: confírmalo explícitamente.', 422);
+            }
+            [$payload, $errores] = armarPayloadFacturacom($f, $factura, $emisor);
+            if ($payload === null) errorJson('Falta ' . implode(', ', $errores) . '.', 422);
+            [$http, $json] = facturacomLlamar($f, 'POST', '/v4/cfdi40/create', $payload);
+            [$uid, $uuid, $serie, $folio] = facturacomExtraerTimbre($json);
+            if (facturacomEsError($json, $http) || !$uid || !$uuid) {
+                errorJson(facturacomErrorClaro($json, $http), 502);
+            }
+            auditar($pdo, (int)$u['id'], 'timbrado_timbrar', 'facturas', [
+                'proveedor' => 'facturacom', 'folio' => (string)($factura['folio'] ?? ''),
+                'modo' => $f['modo'], 'uuid' => $uuid, 'uid' => $uid,
+            ]);
+            responder(['ok' => true, 'proveedor' => 'facturacom', 'proveedorId' => $uid,
+                       'facturacomUid' => $uid, 'uuid' => $uuid, 'modo' => $f['modo'],
+                       'serieProveedor' => $serie, 'folioProveedor' => $folio,
+                       'estadoTimbrado' => $f['modo'] === 'sandbox' ? 'timbrada-sandbox' : 'timbrada',
+                       'avisos' => []]);
+        }
+
+        case 'timbrado_cancelar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            $u = exigirAdmin(); exigirCsrf();
+            $in = cuerpoJson();
+            $proveedor = (string)($in['proveedor'] ?? proveedorTimbrado($cfg));
+            $motivo = (string)($in['motivo'] ?? '02');
+            if (!in_array($motivo, ['01', '02', '03', '04'], true)) $motivo = '02';
+            if ($proveedor === 'facturacom') {
+                $f = facturacomExigirConfig($cfg);
+                $uid = trim((string)($in['facturacomUid'] ?? $in['proveedorId'] ?? $in['uuid'] ?? ''));
+                if ($uid === '') errorJson('Esta factura aún no está timbrada.');
+                $cuerpo = ['motivo' => $motivo];
+                $sustituto = trim((string)($in['uuidSustituto'] ?? ''));
+                if ($motivo === '01') {
+                    if ($sustituto === '') errorJson('Para cancelar con motivo 01 falta el UUID de la factura que sustituye.', 422);
+                    $cuerpo['folioSustituto'] = $sustituto;
+                }
+                [$http, $json] = facturacomLlamar($f, 'POST',
+                    '/v4/cfdi40/' . rawurlencode($uid) . '/cancel', $cuerpo);
+                if (facturacomEsError($json, $http)) errorJson(facturacomErrorClaro($json, $http), 502);
+                auditar($pdo, (int)$u['id'], 'timbrado_cancelar', 'facturas', [
+                    'proveedor' => 'facturacom', 'modo' => $f['modo'], 'uid' => $uid, 'motivo' => $motivo,
+                ]);
+                responder(['ok' => true, 'proveedor' => 'facturacom', 'modo' => $f['modo'],
+                           'status' => 'canceled',
+                           'message' => is_string($json['message'] ?? null) ? $json['message'] : '']);
+            }
+            $f = facturamaExigirConfig($cfg);
+            $id = trim((string)($in['facturamaId'] ?? $in['proveedorId'] ?? ''));
+            if ($id === '') errorJson('Esta factura aún no está timbrada.');
+            $ruta = '/api-lite/cfdis/' . rawurlencode($id) . '?motive=' . $motivo;
+            $sustituto = trim((string)($in['uuidSustituto'] ?? ''));
+            if ($motivo === '01' && $sustituto !== '') $ruta .= '&uuidReplacement=' . rawurlencode($sustituto);
+            [$http, $json] = facturamaLlamar($f, 'DELETE', $ruta);
+            if ($http < 200 || $http >= 300) errorJson(facturamaErrorClaro($json, $http, $f['modo']), 502);
+            auditar($pdo, (int)$u['id'], 'timbrado_cancelar', 'facturas', [
+                'proveedor' => 'facturama', 'modo' => $f['modo'], 'facturamaId' => $id,
+            ]);
+            responder(['ok' => true, 'proveedor' => 'facturama', 'modo' => $f['modo'],
+                       'status' => $json['Status'] ?? 'canceled', 'message' => $json['Message'] ?? '']);
+        }
+
+        case 'timbrado_descargar': {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') errorJson('Método no permitido.', 405);
+            exigirSesion(); exigirCsrf();
+            $in = cuerpoJson();
+            $formato = strtolower(trim((string)($in['formato'] ?? 'xml')));
+            if (!in_array($formato, ['xml', 'pdf'], true)) errorJson('Formato no válido: usa xml o pdf.');
+            $proveedor = (string)($in['proveedor'] ?? proveedorTimbrado($cfg));
+            if ($proveedor === 'facturacom') {
+                $f = facturacomExigirConfig($cfg);
+                $uid = trim((string)($in['facturacomUid'] ?? $in['proveedorId'] ?? ''));
+                $uuid = trim((string)($in['uuid'] ?? ''));
+                if ($uid === '' && $uuid === '') errorJson('Esta factura aún no está timbrada.');
+                // La documentación oficial verificada no publica un
+                // endpoint directo XML/PDF; el listado CFDI sí es oficial.
+                // Se busca ahí una URL de descarga si la cuenta la expone,
+                // sin inventar rutas. Si no viene, error claro.
+                $rfc = strtoupper(trim((string)($in['rfcReceptor'] ?? '')));
+                $qs = '?page=1&per_page=50' . ($rfc !== '' ? '&rfc=' . rawurlencode($rfc) : '');
+                [$http, $json] = facturacomLlamar($f, 'GET', '/v4/cfdi/list' . $qs);
+                if (facturacomEsError($json, $http)) errorJson(facturacomErrorClaro($json, $http), 502);
+                $fila = null;
+                foreach ((array)($json['data'] ?? []) as $x) {
+                    if (!is_array($x)) continue;
+                    if (($uid !== '' && (string)($x['UID'] ?? '') === $uid) ||
+                        ($uuid !== '' && strcasecmp((string)($x['UUID'] ?? ''), $uuid) === 0)) { $fila = $x; break; }
+                }
+                $url = null;
+                if ($fila) {
+                    foreach ([$formato, strtoupper($formato), $formato . '_url', 'url_' . $formato,
+                              'Url' . strtoupper($formato), 'download_' . $formato] as $k) {
+                        if (!empty($fila[$k]) && is_string($fila[$k]) && preg_match('#^https://#', $fila[$k])) { $url = $fila[$k]; break; }
+                    }
+                }
+                if (!$url) {
+                    errorJson('Factura.com no entregó el ' . strtoupper($formato) .
+                        ' por API en el listado. Descárgalo desde el historial de Factura.com; el UUID ya quedó guardado aquí.', 502);
+                }
+                // Descargar la URL firmada sin mandar llaves a otro host.
+                $ch = curl_init($url);
+                curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30,
+                    CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2,
+                    CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3]);
+                $crudo = curl_exec($ch);
+                $http2 = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+                curl_close($ch);
+                if ($crudo === false || $http2 < 200 || $http2 >= 300 || $crudo === '') {
+                    errorJson('No se pudo descargar el archivo ' . strtoupper($formato) . ' de Factura.com.', 502);
+                }
+                responder(['ok' => true, 'proveedor' => 'facturacom', 'formato' => $formato,
+                           'contentType' => $formato === 'pdf' ? 'application/pdf' : 'text/xml',
+                           'contenidoBase64' => base64_encode((string)$crudo)]);
+            }
+            $f = facturamaExigirConfig($cfg);
+            $id = trim((string)($in['facturamaId'] ?? $in['proveedorId'] ?? ''));
+            if ($id === '') errorJson('Esta factura aún no está timbrada.');
+            [$http, $json, $crudo] = facturamaLlamar($f, 'GET',
+                '/api-lite/4/cfdis/' . $formato . '/' . rawurlencode($id));
+            if ($http === 404) {
+                [$http, $json, $crudo] = facturamaLlamar($f, 'GET',
+                    '/cfdi/' . $formato . '/issuedLite/' . rawurlencode($id));
+            }
+            if ($http < 200 || $http >= 300) errorJson(facturamaErrorClaro($json, $http, $f['modo']), 502);
+            $contenido = ($json && !empty($json['Content']) && is_string($json['Content']))
+                ? $json['Content'] : ($crudo !== '' ? base64_encode($crudo) : null);
+            if ($contenido === null) errorJson('No se pudo descargar el archivo ' . strtoupper($formato) . '.', 502);
+            responder(['ok' => true, 'proveedor' => 'facturama', 'formato' => $formato,
                        'contentType' => $formato === 'pdf' ? 'application/pdf' : 'text/xml',
                        'contenidoBase64' => $contenido]);
         }
