@@ -1230,7 +1230,7 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
     $errores = []; $avisos = [];
     $rfcEmisor = strtoupper(trim((string)($emisor['rfc'] ?? '')));
     $nombreEmisor = trim((string)($emisor['razonSocial'] ?? ''));
-    $regimenEmisor = trim((string)($emisor['regimen'] ?? ''));
+    $regimenEmisor = preg_replace('/\D.*$/','',trim((string)($emisor['regimen'] ?? '')));
     $cpExpedicion = trim((string)($factura['lugarExpedicion'] ?? ''));
     if (!preg_match('/^\d{5}$/', $cpExpedicion)) $cpExpedicion = trim((string)($emisor['cp'] ?? ''));
     if ($nombreEmisor === '' || stripos($nombreEmisor, 'DEMO') !== false) {
@@ -1238,25 +1238,24 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
     }
     if (strlen($rfcEmisor) < 12 || $rfcEmisor === 'DEMO010101000') {
         $errores[] = 'el RFC de quien factura en ⚙️ Ajustes' .
-            ($modo === 'sandbox' ? ' (en modo prueba usa el RFC de prueba EKU9003173C9)' : '');
+            '';
     }
     if ($regimenEmisor === '') $errores[] = 'el régimen fiscal de quien factura en ⚙️ Ajustes';
     if (!preg_match('/^\d{5}$/', $cpExpedicion)) {
         $errores[] = 'el CP de quien factura (lugar de expedición) en ⚙️ Ajustes o en la sucursal';
     }
-    if ($modo === 'sandbox' && strlen($rfcEmisor) >= 12 && $rfcEmisor !== 'EKU9003173C9') {
-        $avisos[] = 'En modo prueba solo se acepta el RFC y sellos de prueba EKU9003173C9.';
-    }
     $items = is_array($factura['items'] ?? null) ? $factura['items'] : [];
     if (!$items) $errores[] = 'conceptos en la factura';
-    if (abs((float)($factura['ieps'] ?? 0)) > 0.005) {
-        $errores[] = 'quitar el IEPS: esta conexión sandbox aún no lo manda a Facturama';
-    }
     $receptor = is_array($factura['receptor'] ?? null) ? $factura['receptor'] : [];
     $rfcReceptor = strtoupper(trim((string)($receptor['rfc'] ?? '')));
     $esPublico = !empty($factura['publico']) || $rfcReceptor === 'XAXX010101000' || $rfcReceptor === '';
     if ($esPublico) {
         $receiver = ['Rfc' => 'XAXX010101000', 'Name' => 'PUBLICO EN GENERAL',
+                     'CfdiUse' => 'S01', 'FiscalRegime' => '616',
+                     'TaxZipCode' => $cpExpedicion];
+    } elseif ($rfcReceptor === 'XEXX010101000') {
+        $receiver = ['Rfc' => 'XEXX010101000',
+                     'Name' => trim((string)($receptor['razonSocial'] ?? '')) ?: 'CLIENTE EXTRANJERO',
                      'CfdiUse' => 'S01', 'FiscalRegime' => '616',
                      'TaxZipCode' => $cpExpedicion];
     } else {
@@ -1268,8 +1267,8 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
         $receiver = [
             'Rfc' => $rfcReceptor,
             'Name' => trim((string)($receptor['razonSocial'] ?? '')),
-            'CfdiUse' => trim((string)($receptor['uso'] ?? '')) ?: 'G03',
-            'FiscalRegime' => trim((string)($receptor['regimen'] ?? '')),
+            'CfdiUse' => (preg_match('/^[A-Z0-9]{3}/',trim((string)($receptor['uso'] ?? '')),$m)?$m[0]:'G03'),
+            'FiscalRegime' => preg_replace('/\D.*$/','',trim((string)($receptor['regimen'] ?? ''))),
             'TaxZipCode' => $cpReceptor,
         ];
     }
@@ -1291,11 +1290,16 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
         $descuento = $esUltimo
             ? r2f($descuentoGlobal - $descuentoRepartido)
             : ($brutoTotal > 0 ? r2f($descuentoGlobal * ($cantidad * $precioConIva) / $brutoTotal) : 0.0);
+        // El descuento capturado ya trae IVA: se pasa a base sin IVA.
+        $descuento = r2f($descuento / (1 + $tasa));
         $descuento = max(0.0, min($descuento, $subtotal));
-        $descuentoRepartido = r2f($descuentoRepartido + $descuento);
+        $descuentoRepartido = r2f($descuentoRepartido + $descuento * (1 + $tasa));
         $base = r2f($subtotal - $descuento);
         $iva = r2f($base * $tasa);
-        $total = r2f($base + $iva);
+        $prop = $brutoTotal > 0 ? ($cantidad * $precioConIva) / $brutoTotal : 0;
+        $ieps = r2f(max(0.0,(float)($factura['ieps'] ?? 0)) * $prop);
+        $isr = r2f(max(0.0,(float)($factura['isr'] ?? 0)) * $prop);
+        $total = r2f($base + $iva + $ieps - $isr);
         $sumaTotal = r2f($sumaTotal + $total);
         $unidad = trim((string)($it['unidad'] ?? 'H87 · Pieza'));
         $claveUnidad = trim(explode('·', $unidad)[0]) ?: 'H87';
@@ -1308,15 +1312,21 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
             'Quantity' => $cantidad,
             'Subtotal' => $subtotal,
             'Discount' => $descuento,
-            'TaxObject' => $tasa > 0 ? '02' : '01',
+            'TaxObject' => '02',
             'Total' => $total,
         ];
-        if ($tasa > 0) {
-            $concepto['Taxes'] = [[
-                'Total' => $iva, 'Name' => 'IVA', 'Base' => $base,
-                'Rate' => $tasa, 'IsRetention' => false,
-            ]];
-        }
+        $concepto['Taxes'] = [[
+            'Total' => $iva, 'Name' => 'IVA', 'Base' => $base,
+            'Rate' => $tasa, 'IsRetention' => false,
+        ]];
+        if ($ieps > 0) $concepto['Taxes'][] = [
+            'Total' => $ieps, 'Name' => 'IEPS', 'Base' => $base,
+            'Rate' => $base > 0 ? round($ieps / $base, 6) : 0, 'IsRetention' => false,
+        ];
+        if ($isr > 0) $concepto['Taxes'][] = [
+            'Total' => $isr, 'Name' => 'ISR', 'Base' => $base,
+            'Rate' => $base > 0 ? round($isr / $base, 6) : 0, 'IsRetention' => true,
+        ];
         $conceptos[] = $concepto;
     }
     $totalFactura = (float)($factura['total'] ?? 0);
@@ -1368,12 +1378,19 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
                     'AmountPaid' => r2f((float)$pago['monto']),
                     'ImpSaldoInsoluto' => r2f((float)($pago['saldoInsoluto'] ?? 0)),
                     'TaxObject' => '02',
+                    'Taxes' => [[
+                        'Base' => r2f((float)$pago['monto'] / 1.16),
+                        'Name' => 'IVA', 'Rate' => 0.16,
+                        'Total' => r2f((float)$pago['monto'] - (float)$pago['monto'] / 1.16),
+                        'IsRetention' => false,
+                    ]],
                 ]],
             ]]],
         ], [], $avisos];
     }
     $formaPago = (string)($factura['formaPagoSat'] ?? '99');
     if (!in_array($formaPago, ['01','02','03','04','28','99'], true)) $formaPago = '99';
+    if (($factura['metodoPago'] ?? 'PUE') === 'PPD') $formaPago = '99';
     $folioNumerico = preg_replace('/\D+/', '', (string)($factura['folio'] ?? ''));
     $payload = [
         'NameId' => $tipoDocumento === 'notaCredito' ? '2' : '1',
