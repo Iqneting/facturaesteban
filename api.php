@@ -1396,10 +1396,11 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
         }
         $payload['CfdiRelations'] = [['Type' => '01', 'Cfdi' => [['Uuid' => $uuidRel]]]];
     }
-    if ($tipoDocumento === 'global') {
+    if ($tipoDocumento === 'global' || $esPublico) {
+        // CFDI 4.0: a público en general el nodo de información global es obligatorio.
         $g = is_array($factura['global'] ?? null) ? $factura['global'] : [];
         $payload['GlobalInformation'] = [
-            'Periodicity' => (string)($g['periodicidad'] ?? '04'),
+            'Periodicity' => (string)($g['periodicidad'] ?? '01'),
             'Months' => (string)($g['meses'] ?? date('m')),
             'Year' => (int)($g['anio'] ?? date('Y')),
         ];
