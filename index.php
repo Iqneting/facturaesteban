@@ -2857,6 +2857,8 @@ function aplicarFiltrosFacturas(){
 function verFactura(id,recien){
   const f=facturaDe(id);if(!f)return;
   const r=f.receptor;
+  const emisorVista=(f.emisor&&!/DEMO/i.test(f.emisor.razonSocial||"")&&f.emisor.rfc!=="DEMO010101000")
+    ?f.emisor:datos.emisor;
   abrirModal(`
     ${recien?`<div class="centrado no-imprimir">${htmlCheck()}</div>
       <div class="ok exito no-imprimir">${f.facturamaId
@@ -2870,11 +2872,11 @@ function verFactura(id,recien){
       </div>
       <div class="cols">
         <div><b>Emisor</b>
-          <span>RAZÓN SOCIAL: ${esc((f.emisor||datos.emisor).razonSocial)}</span>
-          <span>RFC: ${esc((f.emisor||datos.emisor).rfc)}</span>
-          <span>RÉGIMEN FISCAL: ${esc((f.emisor||datos.emisor).regimen)}</span>
+          <span>RAZÓN SOCIAL: ${esc(emisorVista.razonSocial)}</span>
+          <span>RFC: ${esc(emisorVista.rfc)}</span>
+          <span>RÉGIMEN FISCAL: ${esc(emisorVista.regimen)}</span>
           <span>SUCURSAL: ${esc(f.sucursalEmoji||"🏪")} ${esc(f.sucursalNombre||"Matriz")}</span>
-          <span>LUGAR DE EXPEDICIÓN: ${esc(f.lugarExpedicion||"Por conectar")}</span></div>
+          <span>LUGAR DE EXPEDICIÓN: ${esc(f.lugarExpedicion||emisorVista.cp||"")}</span></div>
         <div><b>Receptor</b>
           <span>RAZÓN SOCIAL: ${esc(r.razonSocial)}</span>
           <span>RFC: ${esc(r.rfc)}</span>
@@ -2949,7 +2951,7 @@ function descargarXml(id){
   Fecha="${escXml(f.fecha)}T00:00:00" FormaPago="${escXml(f.formaPagoSat)}" MetodoPago="${escXml(f.metodoPago)}"
   Moneda="MXN" SubTotal="${f.subtotal.toFixed(2)}" Descuento="${f.descuento.toFixed(2)}" Total="${f.total.toFixed(2)}"
   TipoDeComprobante="I" Exportacion="01" LugarExpedicion="${escXml(f.lugarExpedicion||r.cp||"00000")}">
-  <cfdi:Emisor Rfc="${escXml((f.emisor||datos.emisor).rfc)}" Nombre="${escXml((f.emisor||datos.emisor).razonSocial)}" RegimenFiscal="${escXml((f.emisor||datos.emisor).regimen)}"/>
+  <cfdi:Emisor Rfc="${escXml(emisorVista.rfc)}" Nombre="${escXml(emisorVista.razonSocial)}" RegimenFiscal="${escXml(emisorVista.regimen)}"/>
   <cfdi:Receptor Rfc="${escXml(r.rfc)}" Nombre="${escXml(r.razonSocial)}"
     DomicilioFiscalReceptor="${escXml(r.cp||"00000")}" RegimenFiscalReceptor="${escXml(r.regimen)}" UsoCFDI="${escXml(r.uso)}"/>
   <cfdi:Conceptos>
@@ -4045,7 +4047,7 @@ function bloqueFacturama(f){
       <button class="btn-gigante" onclick="explicarFacturama()">🧪 TIMBRAR EN MODO PRUEBA</button>
       <div class="desc centrado">Falta conectar el timbrado: toca el botón y te digo qué falta.</div></div>`;
   const sandbox=fm.modo!=="produccion";
-  const rfcEmisor=String((f.emisor||datos.emisor).rfc||"").toUpperCase();
+  const rfcEmisor=String(emisorVista.rfc||"").toUpperCase();
   return `<div class="no-imprimir">
     <button class="btn-gigante" ${f.timbrando?"disabled":""} onclick="${sandbox?`timbrarFacturama('${f.id}')`:`confirmarTimbrarProduccion('${f.id}')`}">
       ${f.timbrando?"⏳ Timbrando…":sandbox?"🧪 TIMBRAR EN MODO PRUEBA":"🧾 TIMBRAR FACTURA"}</button>
