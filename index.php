@@ -2951,7 +2951,7 @@ function descargarXml(id){
   Fecha="${escXml(f.fecha)}T00:00:00" FormaPago="${escXml(f.formaPagoSat)}" MetodoPago="${escXml(f.metodoPago)}"
   Moneda="MXN" SubTotal="${f.subtotal.toFixed(2)}" Descuento="${f.descuento.toFixed(2)}" Total="${f.total.toFixed(2)}"
   TipoDeComprobante="I" Exportacion="01" LugarExpedicion="${escXml(f.lugarExpedicion||r.cp||"00000")}">
-  <cfdi:Emisor Rfc="${escXml(emisorVista.rfc)}" Nombre="${escXml(emisorVista.razonSocial)}" RegimenFiscal="${escXml(emisorVista.regimen)}"/>
+  <cfdi:Emisor Rfc="${escXml((f.emisor||datos.emisor).rfc)}" Nombre="${escXml((f.emisor||datos.emisor).razonSocial)}" RegimenFiscal="${escXml((f.emisor||datos.emisor).regimen)}"/>
   <cfdi:Receptor Rfc="${escXml(r.rfc)}" Nombre="${escXml(r.razonSocial)}"
     DomicilioFiscalReceptor="${escXml(r.cp||"00000")}" RegimenFiscalReceptor="${escXml(r.regimen)}" UsoCFDI="${escXml(r.uso)}"/>
   <cfdi:Conceptos>
@@ -4047,13 +4047,11 @@ function bloqueFacturama(f){
       <button class="btn-gigante" onclick="explicarFacturama()">🧪 TIMBRAR EN MODO PRUEBA</button>
       <div class="desc centrado">Falta conectar el timbrado: toca el botón y te digo qué falta.</div></div>`;
   const sandbox=fm.modo!=="produccion";
-  const rfcEmisor=String(emisorVista.rfc||"").toUpperCase();
+  const rfcEmisor=String((f.emisor||datos.emisor).rfc||"").toUpperCase();
   return `<div class="no-imprimir">
     <button class="btn-gigante" ${f.timbrando?"disabled":""} onclick="${sandbox?`timbrarFacturama('${f.id}')`:`confirmarTimbrarProduccion('${f.id}')`}">
       ${f.timbrando?"⏳ Timbrando…":sandbox?"🧪 TIMBRAR EN MODO PRUEBA":"🧾 TIMBRAR FACTURA"}</button>
     ${sandbox?`<div class="desc centrado">Prueba real · <b>sin validez ante el SAT</b></div>`:""}
-    ${sandbox&&rfcEmisor!=="EKU9003173C9"?`<div class="aviso">⚠️ En modo prueba quien factura debe ser el RFC de prueba
-      <b>EKU9003173C9</b> con sus sellos de prueba. Ponlo en ⚙️ Ajustes o se rechazará.</div>`:""}
     <div id="errorFacturama"></div></div>`;
 }
 function confirmarTimbrarProduccion(id){
