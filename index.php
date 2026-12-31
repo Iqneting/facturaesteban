@@ -1187,6 +1187,52 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   @keyframes espera-punto{0%,100%{opacity:.25}50%{opacity:1}}
   @keyframes espera-corre{from{transform:translateX(-10%)}to{transform:translateX(160%)}}
   @media (prefers-reduced-motion:reduce){.espera-icono,.espera-puntos span,.espera-barra i{animation:none}}
+  /* ===== Pulida visual PC (verificación 2026-12-30) ===== */
+  /* Modal: sin desborde horizontal y el pie fijo nunca tapa la última
+     tarjeta, el QR ni el sello: hay aire de scroll tras el pie. */
+  .modal{overflow-x:hidden;scroll-padding-bottom:150px}
+  .pie-modal,.modal .acciones{margin-left:-20px;margin-right:-20px;
+    padding-left:20px;padding-right:20px;max-width:none}
+  .modal:has(>.pie-modal,>.acciones)::after{content:"";display:block;height:124px}
+  .modal .sucursales-grid,.modal .factura-doc{margin-bottom:22px;
+    scroll-margin-bottom:150px}
+  @media(max-width:560px){
+    .pie-modal,.modal .acciones{margin-left:-14px;margin-right:-14px;
+      padding-left:14px;padding-right:14px}
+  }
+  /* Navegación inferior: el contenido siempre puede subir sobre el dock */
+  html{scroll-padding-bottom:calc(156px + env(safe-area-inset-bottom))}
+  body:not([data-vista="vender"]) .app{
+    padding-bottom:calc(156px + env(safe-area-inset-bottom))}
+  .lista{padding-bottom:26px;scroll-padding-bottom:26px}
+  /* Fila de módulos/tabs en PC: se acomoda sin desbordar; si desliza,
+     la barra visible avisa que hay más */
+  .tabs,.chips{scrollbar-width:thin;scrollbar-color:#9fc3de transparent}
+  .tabs::-webkit-scrollbar,.chips::-webkit-scrollbar{height:6px}
+  .tabs::-webkit-scrollbar-thumb,.chips::-webkit-scrollbar-thumb{
+    background:#9fc3de;border-radius:99px}
+  @media(min-width:721px){
+    .tabs{flex-wrap:wrap;overflow-x:visible}
+    .grid{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}
+  }
+  /* Factura global: iconos centrados en su cajita, sin scroll lateral */
+  .opciones.tres .opcion{flex-direction:column;justify-content:center;
+    text-align:center;min-width:0}
+  .opciones.tres .opcion .ic{display:grid;place-items:center;width:58px;
+    height:58px;margin:0 auto;border-radius:19px;background:#e8f0f7;
+    line-height:1;font-size:30px}
+  /* Marca de agua detrás del contenido, suave y sin tapar conceptos */
+  .factura-doc>*{position:relative;z-index:1}
+  .factura-doc .sello-demo{z-index:0;white-space:nowrap;
+    font-size:clamp(30px,6.5vw,52px);color:rgba(23,100,165,.07)}
+  /* Tour: tarjeta sobre el dock, sin pegarse ni tapar el botón Tour */
+  body.tour-activo .btn-tour-fijo{display:none}
+  .tour-tarjeta{max-height:calc(100dvh - 150px);overflow-y:auto}
+  .tour-tarjeta.abajo{bottom:calc(104px + env(safe-area-inset-bottom))}
+  .tour-tarjeta.arriba{top:16px}
+  @media(max-width:720px){
+    .tour-tarjeta.abajo{bottom:calc(92px + env(safe-area-inset-bottom))}
+  }
   @media print{
     body{background:#fff}
     .espera-timbrado{display:none!important}
@@ -5563,6 +5609,7 @@ function iniciarTour(){
   const oferta=document.getElementById("tourOferta");if(oferta)oferta.hidden=true;
   cerrarModal();
   tour={activo:true,pasos:pasosTour(),i:0,token:tour.token+1};
+  document.body.classList.add("tour-activo");
   document.getElementById("tourCapa").hidden=false;
   pintarPasoTour(0);
 }
@@ -5573,6 +5620,7 @@ function tourSiguiente(){
 function tourAnterior(){if(tour.i>0)pintarPasoTour(tour.i-1);}
 function terminarTour(aVender){
   tour.activo=false;tour.token++;
+  document.body.classList.remove("tour-activo");
   const capa=document.getElementById("tourCapa");
   capa.hidden=true;capa.innerHTML="";
   ir(aVender?"vender":"inicio");

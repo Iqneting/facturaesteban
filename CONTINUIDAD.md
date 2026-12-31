@@ -608,3 +608,4 @@ fuera de `public_html` creándose en paralelo, formato
 - Reportes/cotizaciones/devoluciones/apartados/cortes por sucursal actual; admin puede ver todas en reportes.
 - Modal bloqueado/print seguro, carrito huérfano/precio fantasma, escáner por sucursal, nota crédito monto, CP público = lugar expedición, facturar solo sin cliente, unidad SAT normalizada.
 - Pendiente API: plan pagado Factura.com para activar API; series por sucursal en panel.
+- Pulida visual PC 2026-12-30: pie de modal sin desborde horizontal ni tapar última tarjeta/QR/sello (aire de scroll tras pie), Tour sobre el dock y sin botón Tour superpuesto, contenido sobre navegación inferior, fila módulos PC sin desborde con barra visible, factura global iconos centrados, marca MODO PRUEBA detrás y suave. Catálogo Sonata vacío = dato esperado.
