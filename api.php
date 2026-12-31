@@ -121,21 +121,27 @@ function abrirSesionUsuario(array $u): void {
 }
 function esAdmin(array $u): bool { return rolNormalizado($u['rol'] ?? null) === 'admin'; }
 function sucursalUsuario(array $u): string {
-    return esAdmin($u) ? '' : trim((string)($u['sucursalId'] ?? ''));
+    if (esAdmin($u)) return '';
+    $id = trim((string)($u['sucursalId'] ?? ''));
+    return $id !== '' ? $id : '__sin_sucursal__';
 }
 // Usuario de sucursal: solo ve/operar lo de su sucursal. Admin ve todo.
 function filtrarEstadoSucursal(array $estado, array $u): array {
     $suc = sucursalUsuario($u);
     if ($suc === '') return $estado;
-    $propio = function ($item) use ($suc) {
-        return is_array($item) && (string)($item['sucursalId'] ?? '') === $suc;
+    $primera = (string)(($estado['sucursales'][0]['id'] ?? ''));
+    $propio = function ($item) use ($suc, $primera) {
+        if (!is_array($item)) return false;
+        $id = (string)($item['sucursalId'] ?? '');
+        // Registros viejos sin sucursal pertenecen a la primera (Matriz).
+        return $id === $suc || ($id === '' && $suc === $primera);
     };
     if (isset($estado['sucursales']) && is_array($estado['sucursales'])) {
         $estado['sucursales'] = array_values(array_filter($estado['sucursales'],
             function ($x) use ($suc) { return is_array($x) && (string)($x['id'] ?? '') === $suc; }));
     }
     foreach (['productos','cuentas','ventas','facturas','cotizaciones',
-              'devoluciones','apartados','cortes','movimientosCaja','kardex'] as $col) {
+              'devoluciones','apartados','cortes','movimientosCaja','kardex','abonos'] as $col) {
         if (isset($estado[$col]) && is_array($estado[$col])) {
             $estado[$col] = array_values(array_filter($estado[$col], $propio));
         }
@@ -159,14 +165,19 @@ function filtrarEstadoSucursal(array $estado, array $u): array {
     return $estado;
 }
 function siguienteFolioSucursal(array $estado, string $coleccion, string $sucursalId, string $prefijo): string {
-    $usados = []; $cuenta = 0;
+    $usados = []; $max = 0;
+    $primera = (string)(($estado['sucursales'][0]['id'] ?? ''));
     foreach (($estado[$coleccion] ?? []) as $item) {
         if (!is_array($item)) continue;
-        if ((string)($item['sucursalId'] ?? '') !== $sucursalId) continue;
-        $cuenta++;
-        $usados[(string)($item['folio'] ?? '')] = true;
+        $sid = (string)($item['sucursalId'] ?? '');
+        if ($sid !== $sucursalId && !($sid === '' && $sucursalId === $primera)) continue;
+        $folio = (string)($item['folio'] ?? '');
+        $usados[$folio] = true;
+        if (preg_match('/^(?:' . preg_quote($prefijo, '/') . ')?0*(\d+)$/', $folio, $m)) {
+            $max = max($max, (int)$m[1]);
+        }
     }
-    $n = $cuenta + 1;
+    $n = $max + 1;
     while (isset($usados[$prefijo . str_pad((string)$n, 4, '0', STR_PAD_LEFT)])) $n++;
     return $prefijo . str_pad((string)$n, 4, '0', STR_PAD_LEFT);
 }
@@ -1952,6 +1963,7 @@ try {
                              'pendiente_2fa' => [
                                  'id' => (int)$u['id'], 'nombre' => $u['nombre'],
                                  'correo' => $u['correo'], 'rol' => $u['rol'],
+                                 'sucursalId' => $u['sucursal_ext_id'] ?? null,
                                  'expira' => time() + 300, 'intentos' => 0,
                                  'claveIntento' => $claveIntento,
                              ]];
@@ -1961,7 +1973,8 @@ try {
             $stmt = $pdo->prepare('DELETE FROM intentos_login WHERE clave_hash = ?');
             $stmt->execute([$claveIntento]);
             abrirSesionUsuario(['id' => (int)$u['id'], 'nombre' => $u['nombre'],
-                                'correo' => $u['correo'], 'rol' => $u['rol']]);
+                                'correo' => $u['correo'], 'rol' => $u['rol'],
+                                'sucursalId' => $u['sucursal_ext_id'] ?? null]);
             auditar($pdo, (int)$u['id'], 'login', 'usuarios');
             responder(['ok' => true, 'usuario' => $_SESSION['usuario'], 'csrf' => $_SESSION['csrf']]);
         }
@@ -2023,7 +2036,8 @@ try {
             $stmt->execute([$claveIntento, (string)($pendiente['claveIntento'] ?? '')]);
             // abrirSesionUsuario regenera el id y renueva el CSRF.
             abrirSesionUsuario(['id' => (int)$pendiente['id'], 'nombre' => $pendiente['nombre'],
-                                'correo' => $pendiente['correo'], 'rol' => $pendiente['rol']]);
+                                'correo' => $pendiente['correo'], 'rol' => $pendiente['rol'],
+                                'sucursalId' => $pendiente['sucursalId'] ?? null]);
             auditar($pdo, (int)$pendiente['id'], 'login_2fa', 'usuarios');
             responder(['ok' => true, 'usuario' => $_SESSION['usuario'], 'csrf' => $_SESSION['csrf']]);
         }
@@ -2196,7 +2210,7 @@ try {
                     [$completo] = estadoActualServidor($pdo);
                     if (is_array($completo)) {
                         foreach (['productos','cuentas','ventas','facturas','cotizaciones',
-                                  'devoluciones','apartados','cortes','movimientosCaja','kardex'] as $col) {
+                                  'devoluciones','apartados','cortes','movimientosCaja','kardex','abonos'] as $col) {
                             $otros = array_values(array_filter($completo[$col] ?? [],
                                 function ($x) use ($sucU) {
                                     return !is_array($x) || (string)($x['sucursalId'] ?? '') !== $sucU;
@@ -2664,9 +2678,20 @@ try {
                     && (string)($sucT['id'] ?? '') === (string)($factura['sucursalId'] ?? '')
                     && (int)($sucT['facturacomSerieId'] ?? 0) > 0) {
                     $f['serieId'] = (int)$sucT['facturacomSerieId'];
-                    $f['serieNotaCreditoId'] = (int)$sucT['facturacomSerieId'];
-                    $f['serieComplementoId'] = (int)$sucT['facturacomSerieId'];
+                    break;
                 }
+            }
+            $sucursalesTimbre = array_values(array_filter(
+                $estadoTimbre['sucursales'] ?? [], 'is_array'));
+            $sucFactura = null;
+            foreach ($sucursalesTimbre as $sucT) {
+                if ((string)($sucT['id'] ?? '') === (string)($factura['sucursalId'] ?? '')) {
+                    $sucFactura = $sucT; break;
+                }
+            }
+            if (count($sucursalesTimbre) > 1 && $sucFactura !== null
+                && (int)($sucFactura['facturacomSerieId'] ?? 0) <= 0) {
+                errorJson('Esta sucursal no tiene serie de timbres. Pon su ID de serie en Sucursales antes de timbrar.', 422);
             }
             [$payload, $errores] = armarPayloadFacturacom($f, $factura, $emisor);
             if ($payload === null) errorJson('Falta ' . implode(', ', $errores) . '.', 422);
@@ -2831,7 +2856,17 @@ try {
             $rol = (($in['rol'] ?? 'cajero') === 'admin') ? 'admin' : 'cajero';
             $sucursalId = $rol === 'admin' ? null
                 : (trim((string)($in['sucursalId'] ?? '')) ?: null);
-            if ($sucursalId !== null && strlen($sucursalId) > 80) errorJson('Sucursal no válida.');
+            if ($rol !== 'admin' && ($sucursalId === null || strlen($sucursalId) > 80)) {
+                errorJson('Elige la sucursal de este usuario.');
+            }
+            if ($sucursalId !== null) {
+                [$estadoU] = estadoActualServidor($pdo);
+                $existe = false;
+                foreach (($estadoU['sucursales'] ?? []) as $sx) {
+                    if (is_array($sx) && (string)($sx['id'] ?? '') === $sucursalId) $existe = true;
+                }
+                if (!$existe) errorJson('Esa sucursal no existe. Créala primero en Sucursales.');
+            }
             if ($nombre === '' || strlen($nombre) > 120 || !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
                 errorJson('Escribe el nombre y un correo válido.');
             }
@@ -2860,7 +2895,7 @@ try {
             $objetivo = $stmt->fetch();
             if (!$objetivo) errorJson('Usuario no encontrado.', 404);
             $rol = (($in['rol'] ?? $objetivo['rol']) === 'admin') ? 'admin' : 'cajero';
-            $activo = !empty($in['activo']) ? 1 : 0;
+            $activo = array_key_exists('activo', $in) ? (!empty($in['activo']) ? 1 : 0) : (int)$objetivo['activo'];
             if ($id === (int)$u['id'] && ($rol !== 'admin' || !$activo)) {
                 errorJson('No puedes quitarte tu propio acceso de administrador.', 422);
             }
@@ -2877,6 +2912,17 @@ try {
                 : (array_key_exists('sucursalId', $in)
                     ? (trim((string)($in['sucursalId'] ?? '')) ?: null)
                     : ($objetivo['sucursal_ext_id'] ?? null));
+            if ($rol !== 'admin' && ($sucursalId === null || strlen((string)$sucursalId) > 80)) {
+                errorJson('Elige la sucursal de este usuario.');
+            }
+            if ($sucursalId !== null) {
+                [$estadoU] = estadoActualServidor($pdo);
+                $existe = false;
+                foreach (($estadoU['sucursales'] ?? []) as $sx) {
+                    if (is_array($sx) && (string)($sx['id'] ?? '') === (string)$sucursalId) $existe = true;
+                }
+                if (!$existe) errorJson('Esa sucursal no existe. Créala primero en Sucursales.');
+            }
             $stmt = $pdo->prepare('UPDATE usuarios SET rol = ?, activo = ?, sucursal_ext_id = ? WHERE id = ?');
             $stmt->execute([$rol, $activo, $sucursalId, $id]);
             auditar($pdo, (int)$u['id'], 'usuario_actualizar', 'usuarios',

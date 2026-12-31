@@ -1158,7 +1158,7 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   }
   /* Puerta de seguridad: sin sesión válida no se ve ni se opera nada. */
   body.bloqueado .app,body.bloqueado .nav-movil,body.bloqueado .btn-tour-fijo,
-  body.bloqueado .tour-oferta,body.bloqueado .tour-capa{display:none!important}
+  body.bloqueado .tour-oferta,body.bloqueado .tour-capa,body.bloqueado .fondo-modal:not(.seguridad){display:none!important}
   .pantalla-bloqueo{position:fixed;inset:0;z-index:40;display:none;place-items:center;
     padding:20px;background:#f2f6fa}
   body.bloqueado .pantalla-bloqueo{display:grid}
@@ -1193,7 +1193,7 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     .pantalla-bloqueo{display:none!important}
     .btn-tour-fijo,.tour-capa,.tour-oferta{display:none!important}
     .app,.nav-movil,.no-imprimir{display:none!important}
-    .fondo-modal{position:static;display:block;background:#fff}
+    body:not(.bloqueado) .fondo-modal.abierto{position:static;display:block;background:#fff}
     .modal{max-height:none;overflow:visible;width:100%;padding:0;opacity:1;transform:none;box-shadow:none;border:0}
     .pie-modal,.modal .acciones{position:static;box-shadow:none;background:#fff;backdrop-filter:none}
     #confeti,.punto-vuelo{display:none!important}
@@ -1403,6 +1403,8 @@ const facturaDe=id=>datos.facturas.find(f=>f.id===id);
 const sucursalDe=id=>datos.sucursales.find(s=>s.id===id);
 const sucursalesActivas=()=>datos.sucursales.filter(s=>s.activa!==false);
 function sucursalActual(){
+  const fija=sucursalUsuarioId();
+  if(fija)return sucursalesActivas().find(s=>s.id===fija)||null;
   return sucursalesActivas().find(s=>s.id===datos.sucursalActualId)||sucursalesActivas()[0]||null;
 }
 const nombreSucursalVenta=v=>v.sucursalNombre||"Matriz";
@@ -1430,7 +1432,9 @@ function preciosDe(p){
 function siguienteFolioSucursal(coleccion,sucursalId,prefijo){
   const propios=(datos[coleccion]||[]).filter(x=>enSucursal(x,sucursalId));
   const usados=new Set(propios.map(x=>x.folio));
-  let n=propios.length+1;
+  let n=propios.reduce((m,x)=>{
+    const mm=String(x.folio||"").match(/0*(\d+)$/);
+    return mm?Math.max(m,Number(mm[1])):m;},0)+1;
   while(usados.has(prefijo+String(n).padStart(4,"0")))n++;
   return prefijo+String(n).padStart(4,"0");
 }
@@ -1468,9 +1472,10 @@ function desglose(items,ajustes){
   return {bruto,subtotal,descuentos,puntos,isr,ieps,iva,intereses,total};
 }
 function itemsCarrito(){
-  return Object.entries(pos.items).filter(([,cant])=>cant>0).map(([id,cantidad])=>{
+  return Object.entries(pos.items).filter(([id,cant])=>cant>0&&productoDe(id)).map(([id,cantidad])=>{
     const p=productoDe(id);
-    const precioSel=Number((pos.preciosSel||{})[id])||0;
+    const precioSelCrudo=Number((pos.preciosSel||{})[id])||0;
+    const precioSel=preciosDe(p).includes(precioSelCrudo)?precioSelCrudo:0;
     const precio=precioSel>0?precioSel:
       ((p.precioMayoreo>0&&cantidad>=10)?p.precioMayoreo:p.precio);
     return {productoId:id,nombre:p.nombre,tipo:p.tipo,cantidad,precio,
@@ -2413,7 +2418,7 @@ function realizarVenta(){
   if(cliente)cliente.puntos=Math.max(0,(cliente.puntos||0)-venta.puntosUsados)+venta.puntosGanados;
   datos.ventas.push(venta);
   try{localStorage.setItem("factura-ultima-forma-pago",venta.formaPago);}catch(e){}
-  if(datos.negocio&&datos.negocio.facturarSolo)crearFacturaPublico(venta);
+  if(datos.negocio&&datos.negocio.facturarSolo&&!venta.clienteId)crearFacturaPublico(venta);
   guardar();
   pos=nuevoPos();pago=null;carritoAbierto=false;
   pintarTodo();
@@ -2720,7 +2725,7 @@ function abrirFacturar(ventaId){
   const c=clienteDe(v.clienteId)||{};
   const datosCompletos=!!(c.rfc&&c.correo&&c.cp);
   facturarEstado={
-    ventaId,publico:!datosCompletos,tipoReceptor:"Nacional",demo:true,mas:false,
+    ventaId,publico:!v.clienteId,tipoReceptor:"Nacional",demo:true,mas:false,
     razonSocial:c.nombre||v.clienteNombre||"",rfc:c.rfc||"",email:c.correo||"",
     cp:c.cp||"",uso:c.uso||"G03",regimen:c.regimen||"612",
     estado:"",municipio:"",localidad:"",colonia:"",calle:"",numExt:"",numInt:"",
@@ -2800,7 +2805,7 @@ function crearFacturaPublico(v){
     ventaId:v.id,ventaFolio:v.folio,fecha:hoy(),creada:Date.now(),
     estado:"timbrada",demo:true,tipoReceptor:"Nacional",publico:true,
     receptor:{razonSocial:"PÚBLICO EN GENERAL",rfc:"XAXX010101000",email:"",
-              cp:datos.emisor.cp||"",uso:"S01",regimen:"616",direccion:""},
+              cp:v.sucursalCp||datos.emisor.cp||"",uso:"S01",regimen:"616",direccion:""},
     sucursalId:v.sucursalId||null,sucursalNombre:nombreSucursalVenta(v),
     sucursalEmoji:emojiSucursalVenta(v),serie:serieSucursal(v.sucursalId),tipoDocumento:"factura",
     lugarExpedicion:v.sucursalCp||datos.emisor.cp||"",
@@ -2827,7 +2832,7 @@ function generarFactura(){
   const f=facturarEstado;
   let receptor;
   if(f.publico){
-    receptor={razonSocial:"PÚBLICO EN GENERAL",rfc:"XAXX010101000",email:"",cp:f.cp||"",
+    receptor={razonSocial:"PÚBLICO EN GENERAL",rfc:"XAXX010101000",email:"",cp:v.sucursalCp||datos.emisor.cp||"",
               uso:"S01",regimen:"616",direccion:""};
   }else{
     const rfc=f.rfc.trim().toUpperCase();
@@ -3317,7 +3322,7 @@ function guardarProducto(id){
     stockSucursales:(id&&productoDe(id).stockSucursales)||{},favorito:!!formEstado.favorito,
     iva:Number(formEstado.iva)||0,
     clave:String(formEstado.clave||"01010101").trim()||"01010101",
-    unidad:String(formEstado.unidad||"E48 · Servicio").trim()||"E48 · Servicio"};
+    unidad:unidadSatTexto(String(formEstado.unidad||"").trim()||(formEstado.tipo==="producto"?"H87":"E48"))};
   if(id)Object.assign(productoDe(id),d);else datos.productos.push({id:uid(),...d});
   guardar();cerrarModal();pintarTodo();
 }
@@ -3443,13 +3448,14 @@ function guardarSucursal(id){
   let su;
   if(id){su=sucursalDe(id);Object.assign(su,d);}
   else{su={id:uid(),...d};datos.sucursales.push(su);}
-  if(d.activa)datos.sucursalActualId=su.id;
+  if(d.activa&&datos.sucursalActualId!==su.id){datos.sucursalActualId=su.id;pos=nuevoPos();}
   guardar();cerrarModal();pintarTodo();
   if(formEstado.volverA==="primera")ir("vender");
 }
 function confirmarBorrarSucursal(id){
   const su=sucursalDe(id);
-  const conVentas=datos.ventas.some(v=>v.sucursalId===id);
+  const conVentas=["ventas","facturas","productos","cuentas","cotizaciones","apartados","cortes","movimientosCaja","kardex","devoluciones"]
+    .some(k=>(datos[k]||[]).some(v=>v.sucursalId===id));
   if(conVentas){
     abrirModal(`<h3>No se puede eliminar 🏪</h3>
       <div class="desc">«${esc(su.nombre)}» ya tiene ventas. Para no perder el historial,
@@ -3465,12 +3471,12 @@ function confirmarBorrarSucursal(id){
 }
 function desactivarSucursal(id){
   const su=sucursalDe(id);su.activa=false;
-  if(datos.sucursalActualId===id)datos.sucursalActualId=sucursalesActivas()[0]?.id||null;
+  if(datos.sucursalActualId===id){datos.sucursalActualId=sucursalesActivas()[0]?.id||null;pos=nuevoPos();}
   guardar();cerrarModal();pintarTodo();
 }
 function borrarSucursal(id){
   datos.sucursales=datos.sucursales.filter(s=>s.id!==id);
-  if(datos.sucursalActualId===id)datos.sucursalActualId=sucursalesActivas()[0]?.id||null;
+  if(datos.sucursalActualId===id){datos.sucursalActualId=sucursalesActivas()[0]?.id||null;pos=nuevoPos();}
   guardar();cerrarModal();pintarTodo();
 }
 
@@ -3496,7 +3502,7 @@ function guardarCotizacion(){
 }
 function pintarCotizaciones(){
   const el=document.getElementById("listaCotizaciones");if(!el)return;
-  const lista=[...datos.cotizaciones].sort((a,b)=>b.creada-a.creada);
+  const lista=datos.cotizaciones.filter(x=>enSucursal(x,sucursalActual()?.id)).sort((a,b)=>b.creada-a.creada);
   el.innerHTML=lista.length?lista.map(c=>`
     <button class="item" onclick="verCotizacion('${c.id}')">
       <div class="avatar">📋</div>
@@ -3626,7 +3632,7 @@ function guardarDevolucion(){
 }
 function pintarDevoluciones(){
   const el=document.getElementById("listaDevoluciones");if(!el)return;
-  const lista=[...datos.devoluciones].sort((a,b)=>b.creada-a.creada);
+  const lista=datos.devoluciones.filter(x=>enSucursal(x,sucursalActual()?.id)).sort((a,b)=>b.creada-a.creada);
   el.innerHTML=lista.length?lista.map(d=>`
     <button class="item" onclick="verDevolucion('${d.id}')">
       <div class="avatar">↩️</div>
@@ -3775,7 +3781,7 @@ async function escanearCodigo(){
         const buscador=document.getElementById("buscarProducto");
         if(buscador)buscador.value="";
         cerrarModal();
-        const p=datos.productos.find(x=>x.codigoBarras===codigo);
+        const p=productosSucursalActual().find(x=>x.codigoBarras===codigo);
         if(p)cambiarCantidad(p.id,1,null);else pintarProductos();
         return;
       }
@@ -3997,7 +4003,8 @@ async function sincronizarAhora(){
   backend.sincronizando=true;
   try{
     let r;
-    const ops=backend.ultimo?cambiosPorEntidad(backend.ultimo,datos):null;
+    const enviado=JSON.parse(JSON.stringify(datos));
+    const ops=backend.ultimo?cambiosPorEntidad(backend.ultimo,enviado):null;
     if(ops&&ops.length===0){
       pintarSync("☁️ Guardado","ok");
       backend.sincronizando=false;
@@ -4007,10 +4014,11 @@ async function sincronizarAhora(){
       r=await api("entidades_guardar",{method:"POST",
         body:{ops:ops,version:backend.version}});
     }else{
-      r=await api("datos",{method:"POST",body:{datos:datos,version:backend.version}});
+      r=await api("datos",{method:"POST",body:{datos:enviado,version:backend.version}});
     }
     backend.version=r.version;
-    backend.ultimo=JSON.parse(JSON.stringify(datos));
+    backend.ultimo=enviado;
+    if(JSON.stringify(datos)!==JSON.stringify(enviado))backend.pendiente=true;
     try{localStorage.removeItem("factura-sync-pendiente");}catch(e){}
     pintarSync("☁️ Guardado","ok");
     backend.sincronizando=false;
@@ -4754,6 +4762,7 @@ function abrirModal(html,opciones){
   const modal=document.getElementById("modal");
   const yaAbierto=fondo.classList.contains("abierto")&&!fondo.classList.contains("cerrando");
   fondo.classList.remove("cerrando");
+  fondo.classList.toggle("seguridad",!!(opciones&&opciones.seguridad));
   document.body.classList.add("modal-abierto");
   modal.innerHTML=html;
   modal.scrollTop=0;
@@ -4771,7 +4780,8 @@ function cerrarModal(){
   fondo.classList.add("cerrando");
   setTimeout(()=>{
     if(token!==modalToken)return;
-    fondo.classList.remove("abierto","cerrando");
+    fondo.classList.remove("abierto","cerrando","seguridad");
+    document.getElementById("modal").innerHTML="";
     document.body.classList.remove("modal-abierto");
   },movimientoReducido()?0:190);
 }
@@ -4801,12 +4811,16 @@ function normalizarDatos(d){
     if(!p.sucursalId)p.sucursalId=primeraSucursal;
     if(!Array.isArray(p.precios)||!p.precios.length)
       p.precios=Number(p.precio)>0?[Number(p.precio)]:[];
-    p.precios=[...new Set(p.precios.map(Number).filter(x=>x>0))].slice(0,6);
+    p.precios=[...new Set([Number(p.precio)||0,...p.precios.map(Number)]
+      .filter(x=>x>0))].slice(0,6);
     p.costo=Number(p.costo)||0;p.precioMayoreo=Number(p.precioMayoreo)||0;
     p.stockMinimo=p.stockMinimo===undefined?3:Math.max(0,Math.floor(Number(p.stockMinimo)||0));
     if(!p.stockSucursales||typeof p.stockSucursales!=="object")p.stockSucursales={};
   });
   d.cuentas.forEach(c=>{if(!c.sucursalId)c.sucursalId=primeraSucursal;});
+  ["ventas","facturas","cotizaciones","devoluciones","apartados","cortes",
+   "movimientosCaja","kardex"].forEach(k=>d[k].forEach(x=>{
+     if(x&&!x.sucursalId)x.sucursalId=primeraSucursal;}));
   d.sucursales.forEach(s=>{s.serie=s.serie||"";
     s.facturacomSerieId=Number(s.facturacomSerieId)>0?Number(s.facturacomSerieId):null;});
   return d;
@@ -4920,7 +4934,7 @@ function resumenCaja(fecha,sucursalId){
 function pintarCaja(){
   const el=document.getElementById("contenidoCaja");if(!el)return;
   const suc=sucursalActual();const r=resumenCaja(hoy(),suc?suc.id:null);
-  const cortes=[...datos.cortes].sort((a,b)=>b.creada-a.creada).slice(0,10);
+  const cortes=datos.cortes.filter(x=>enSucursal(x,sucursalActual()?.id)).sort((a,b)=>b.creada-a.creada).slice(0,10);
   el.innerHTML=`
     <div class="hero-vender" style="text-align:left">
       <div class="etiqueta">💵 Efectivo esperado hoy · ${esc(suc?suc.nombre:"Matriz")}</div>
@@ -5049,7 +5063,7 @@ function confirmarBorrarCorte(id){
 }
 
 /* ---------- Reportes y exportación ---------- */
-let periodoReporte="mes";
+let periodoReporte="mes";let reporteTodasSucursales=false;
 function agrupar(ventas,clave){
   const m={};
   ventas.forEach(v=>{const k=clave(v)||"Sin dato";m[k]=m[k]||{total:0,n:0};m[k].total=r2(m[k].total+v.total);m[k].n++;});
@@ -5057,9 +5071,12 @@ function agrupar(ventas,clave){
 }
 function pintarReportes(){
   const el=document.getElementById("contenidoReportes");if(!el)return;
-  const ventas=ventasValidas(periodoReporte);
+  const verTodas=reporteTodasSucursales&&!sucursalUsuarioId();
+  const ventas=ventasValidas(periodoReporte)
+    .filter(v=>verTodas||enSucursal(v,sucursalActual()?.id));
   const total=r2(ventas.reduce((a,v)=>a+v.total,0));
   const facturado=r2(datos.facturas.filter(f=>f.estado!=="cancelada"&&
+    (verTodas||enSucursal(f,sucursalActual()?.id))&&
     (f.tipoDocumento||"factura")==="factura"&&enPeriodo(f.fecha,periodoReporte))
     .reduce((a,f)=>a+f.total,0));
   let utilidad=0,conCosto=0;
@@ -5084,7 +5101,8 @@ function pintarReportes(){
     porCategoria[k].total=r2(porCategoria[k].total+it.importe);porCategoria[k].n++;}));
   el.innerHTML=`
     <div class="chips">${[["hoy","📅 Hoy"],["semana","🗓️ Semana"],["mes","📆 Este mes"],["todo","♾️ Todo"]]
-      .map(([id,tx])=>`<button class="chip ${periodoReporte===id?"sel":""}" onclick="periodoReporte='${id}';pintarReportes()">${tx}</button>`).join("")}</div>
+      .map(([id,tx])=>`<button class="chip ${periodoReporte===id?"sel":""}" onclick="periodoReporte='${id}';pintarReportes()">${tx}</button>`).join("")}
+      ${sucursalUsuarioId()?"":`<button class="chip ${reporteTodasSucursales?"sel":""}" onclick="reporteTodasSucursales=!reporteTodasSucursales;pintarReportes()">${reporteTodasSucursales?"🏪 Todas las sucursales":"🏪 Solo esta sucursal"}</button>`}</div>
     <div class="grid">
       <div class="card"><div class="icono">💰</div><div class="num">${dinero(total)}</div><div class="lab">Vendido (${ventas.length})</div></div>
       <div class="card"><div class="icono">🧾</div><div class="num">${dinero(facturado)}</div><div class="lab">Facturado</div></div>
@@ -5219,7 +5237,7 @@ function confirmarApartado(){
 }
 function pintarApartados(){
   const el=document.getElementById("listaApartados");if(!el)return;
-  const lista=[...datos.apartados].sort((a,b)=>b.creada-a.creada);
+  const lista=datos.apartados.filter(x=>enSucursal(x,sucursalActual()?.id)).sort((a,b)=>b.creada-a.creada);
   el.innerHTML=lista.length?lista.map(a=>`
     <button class="item" onclick="verApartado('${a.id}')"><div class="avatar">📌</div>
     <div><div class="principal">${esc(a.folio)} · ${esc(a.clienteNombre)}</div>
@@ -5364,7 +5382,7 @@ function facturaGlobal(periodo){
   const f=crearDocumentoFiscal("global",{
     ventaId:null,ventaFolio:ventas.length+" ventas",publico:true,tipoReceptor:"Nacional",
     receptor:{razonSocial:"PÚBLICO EN GENERAL",rfc:"XAXX010101000",email:"",
-      cp:datos.emisor.cp||"",uso:"S01",regimen:"616",direccion:""},
+      cp:v.sucursalCp||datos.emisor.cp||"",uso:"S01",regimen:"616",direccion:""},
     sucursalId:suc?suc.id:null,sucursalNombre:suc?suc.nombre:"Matriz",
     sucursalEmoji:suc?suc.emoji||"🏪":"🏪",serie:serieSucursal(suc?suc.id:null),
     lugarExpedicion:(suc&&suc.cp)||datos.emisor.cp||"",
@@ -5391,7 +5409,7 @@ function abrirFacturaGlobal(){
 function notaCredito(facturaId){
   const f=facturaDe(facturaId);if(!f)return;
   const devoluciones=datos.devoluciones.filter(d=>d.ventaId===f.ventaId&&d.estado!=="cancelada");
-  const monto=devoluciones.length?r2(devoluciones.reduce((a,d)=>a+(d.total||0),0)):f.total;
+  const monto=devoluciones.length?r2(devoluciones.reduce((a,d)=>a+(d.monto||d.total||0),0)):f.total;
   const nc=crearDocumentoFiscal("notaCredito",{
     ventaId:f.ventaId,ventaFolio:f.ventaFolio,publico:f.publico,tipoReceptor:f.tipoReceptor,
     receptor:{...f.receptor,uso:"G02"},sucursalId:f.sucursalId,sucursalNombre:f.sucursalNombre,

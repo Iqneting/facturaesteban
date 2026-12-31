@@ -600,3 +600,11 @@ fuera de `public_html` creándose en paralelo, formato
 - Público en general: RFC XAXX010101000, conceptos clave SAT 01010101 y unidad ACT · Actividad automático (UI y payload servidor).
 - Factura muestra Clave SAT y Unidad SAT (E48 · Servicio, H87 · Pieza, ACT · Actividad).
 - Serie Factura.com por sucursal: campo ID numérico en sucursal; servidor lo lee del estado guardado al timbrar. Depende API: plan pagado para activar API y crear series/lotes por sucursal en Factura.com.
+
+## Pulida integral 2026-12-30 noche
+- Login guarda sucursal en sesión (incl. 2FA); cajero sin sucursal no ve todo; crear/actualizar usuario exige sucursal existente; activo se conserva si se omite.
+- Folios V/F por sucursal = máximo+1 (no conteo), legacy sin sucursal = primera/Matriz.
+- Serie Factura.com por sucursal solo para factura; con varias sucursales sin serie propia se bloquea con aviso, no timbra en otra.
+- Reportes/cotizaciones/devoluciones/apartados/cortes por sucursal actual; admin puede ver todas en reportes.
+- Modal bloqueado/print seguro, carrito huérfano/precio fantasma, escáner por sucursal, nota crédito monto, CP público = lugar expedición, facturar solo sin cliente, unidad SAT normalizada.
+- Pendiente API: plan pagado Factura.com para activar API; series por sucursal en panel.
