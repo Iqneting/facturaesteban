@@ -590,3 +590,13 @@ fuera de `public_html` creándose en paralelo, formato
 - Falta: poner llaves+serie(s)+correo respaldo en config del servidor,
   desplegar y matriz real (público, RFC, PPD, descuento, nota, complemento,
   cancelar, XML/PDF, recarga) antes de decir que factura en producción.
+
+## 2026-12-30 — Sucursales independientes (comentarios contador Toltecalli)
+- Cada sucursal maneja ventas, catálogo/precios y cuentas de banco propios; Inicio y listas por defecto solo sucursal actual (admin puede filtrar todas).
+- Usuario cajero asignado a sucursal (`usuarios.sucursal_ext_id`): servidor filtra estado y valida escrituras; solo ve/opera su sucursal. Admin ve todo.
+- Folios de venta/factura por sucursal: cada sucursal arranca V-0001 / F-0001 (único por sucursal en servidor).
+- Hasta 6 precios rápidos por producto/servicio, selección en POS sin duplicar catálogo.
+- Botones +/- siempre visibles con títulos largos.
+- Público en general: RFC XAXX010101000, conceptos clave SAT 01010101 y unidad ACT · Actividad automático (UI y payload servidor).
+- Factura muestra Clave SAT y Unidad SAT (E48 · Servicio, H87 · Pieza, ACT · Actividad).
+- Serie Factura.com por sucursal: campo ID numérico en sucursal; servidor lo lee del estado guardado al timbrar. Depende API: plan pagado para activar API y crear series/lotes por sucursal en Factura.com.

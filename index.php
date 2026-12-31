@@ -654,6 +654,19 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
   .producto .emoji-pos.pop-emoji{animation:popEmoji .5s cubic-bezier(.22,1.5,.36,1)}
   .producto .cant-grande.pop-emoji{animation:popEmoji .5s cubic-bezier(.22,1.5,.36,1)}
   .producto .agregar{font-size:17px;padding:14px}
+  /* +/- siempre visibles aunque el titulo sea largo */
+  .producto{display:flex;flex-direction:column;overflow:visible}
+  .producto .nombre{overflow-wrap:anywhere;word-break:break-word}
+  .producto .cuerpo-pos{min-width:0}
+  .producto .cantidad{position:sticky;bottom:0;z-index:5;background:#f4fbf7;
+    padding:8px 0 2px;margin-top:auto;flex:0 0 auto}
+  .producto .cantidad button{flex:0 0 52px}
+  .precios-rapidos{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .precio-rapido{border:2px solid var(--borde);background:#fff;color:var(--azul);
+    font-weight:900;border-radius:999px;padding:7px 11px;font-size:15px}
+  .precio-rapido.sel{border-color:var(--verde);background:#e2f4ea;color:#146c46}
+  .linea .info{min-width:0;overflow-wrap:anywhere}
+  .mini-cantidad{flex:0 0 auto}
   @media(max-width:560px){
     .producto{min-height:186px}
     .producto .emoji-pos{font-size:48px}
@@ -1336,6 +1349,7 @@ const colorSeguro=c=>/^#[0-9a-fA-F]{3,8}$/.test(String(c||""))?c:"#e3eff8";
    ajustes/catálogos/cancelaciones. El servidor valida igual (api.php). */
 function esAdminUI(){return !backend.activo||!backend.usuario||backend.usuario.rol==="admin";}
 function aplicarRolUI(){
+  forzarSucursalUsuario();
   document.body.classList.toggle("rol-cajero",!!(backend.activo&&backend.usuario&&backend.usuario.rol!=="admin"));
   pintarNav();
 }
@@ -1365,7 +1379,7 @@ function alternarClave(btn){
 
 let datos=cargar();
 let vista="inicio", filtroVenta="todas", filtroFactura="todas", catalogo="productos", filtroFechaVenta="todo";
-let filtroVentaSucursal="todas", filtroFacturaSucursal="todas";
+let filtroVentaSucursal="actual", filtroFacturaSucursal="actual";
 let pos=nuevoPos();
 let pago=null; // estado del cuadro de pago mientras se verifica la venta
 
@@ -1380,7 +1394,7 @@ function guardar(){
   localStorage.setItem(CLAVE,JSON.stringify(datos));
   programarSync();
 }
-function nuevoPos(){return {clienteId:null,items:{},categoria:"Todas",busqueda:"",vendedor:""};}
+function nuevoPos(){return {clienteId:null,items:{},preciosSel:{},categoria:"Todas",busqueda:"",vendedor:""};}
 const clienteDe=id=>datos.clientes.find(c=>c.id===id);
 const productoDe=id=>datos.productos.find(p=>p.id===id);
 const cuentaDe=id=>datos.cuentas.find(c=>c.id===id);
@@ -1393,6 +1407,44 @@ function sucursalActual(){
 }
 const nombreSucursalVenta=v=>v.sucursalNombre||"Matriz";
 const emojiSucursalVenta=v=>v.sucursalEmoji||"🏪";
+/* Sucursales independientes: admin ve todo y elige; usuario de sucursal
+   solo opera la suya (el servidor filtra igual). */
+function sucursalUsuarioId(){
+  return (backend.activo&&backend.usuario&&backend.usuario.rol!=="admin"
+    &&backend.usuario.sucursalId)?backend.usuario.sucursalId:null;
+}
+function forzarSucursalUsuario(){
+  const id=sucursalUsuarioId();
+  if(id&&datos.sucursalActualId!==id){datos.sucursalActualId=id;pos=nuevoPos();}
+}
+const enSucursal=(item,id)=>!!item&&String(item.sucursalId||"")===String(id||"");
+const productosSucursalActual=()=>datos.productos.filter(p=>enSucursal(p,sucursalActual()?.id));
+const cuentasSucursal=(id)=>datos.cuentas.filter(c=>enSucursal(c,id||sucursalActual()?.id));
+const ventasSucursalActual=()=>datos.ventas.filter(v=>enSucursal(v,sucursalActual()?.id));
+const facturasSucursalActual=()=>datos.facturas.filter(f=>enSucursal(f,sucursalActual()?.id));
+function preciosDe(p){
+  const lista=Array.isArray(p.precios)?p.precios.map(Number).filter(x=>x>0):[];
+  if(!lista.length&&Number(p.precio)>0)lista.push(Number(p.precio));
+  return [...new Set(lista.map(x=>r2(x)))].slice(0,6);
+}
+function siguienteFolioSucursal(coleccion,sucursalId,prefijo){
+  const propios=(datos[coleccion]||[]).filter(x=>enSucursal(x,sucursalId));
+  const usados=new Set(propios.map(x=>x.folio));
+  let n=propios.length+1;
+  while(usados.has(prefijo+String(n).padStart(4,"0")))n++;
+  return prefijo+String(n).padStart(4,"0");
+}
+const UNIDADES_SAT={E48:"Servicio",H87:"Pieza",ACT:"Actividad",KGM:"Kilogramo",
+  LTR:"Litro",MTR:"Metro",XBX:"Caja",XPK:"Paquete"};
+function unidadSatTexto(unidad){
+  const txt=String(unidad||"").trim();
+  const codigo=(txt.split("·")[0]||"").trim().toUpperCase();
+  if(UNIDADES_SAT[codigo])return codigo+" · "+UNIDADES_SAT[codigo];
+  return txt||"H87 · Pieza";
+}
+function itemsPublicoGeneral(items){
+  return (items||[]).map(it=>({...it,clave:"01010101",unidad:"ACT · Actividad"}));
+}
 
 /* Precios con IVA incluido: se desglosa al revés.
    Ejemplo AIZU: total 100.00 → subtotal 86.21, IVA 13.79. */
@@ -1418,7 +1470,9 @@ function desglose(items,ajustes){
 function itemsCarrito(){
   return Object.entries(pos.items).filter(([,cant])=>cant>0).map(([id,cantidad])=>{
     const p=productoDe(id);
-    const precio=(p.precioMayoreo>0&&cantidad>=10)?p.precioMayoreo:p.precio;
+    const precioSel=Number((pos.preciosSel||{})[id])||0;
+    const precio=precioSel>0?precioSel:
+      ((p.precioMayoreo>0&&cantidad>=10)?p.precioMayoreo:p.precio);
     return {productoId:id,nombre:p.nombre,tipo:p.tipo,cantidad,precio,
             costo:p.costo||0,categoria:p.categoria||"",marca:p.marca||"",
             mayoreo:precio!==p.precio,
@@ -1854,11 +1908,13 @@ function htmlSelectorSucursal(){
     <span class="emoji-suc" style="background:#fff3d6">🏪</span>
     <span><b>Crea tu primera sucursal</b><small>Ej. Matriz · en 1 pantalla</small></span>
     <span class="cambiar">Crear ＋</span></button>`;
-  return `<button class="selector-sucursal" onclick="abrirSelectorSucursal()">
+  const fija=!!sucursalUsuarioId();
+  return `<button class="selector-sucursal" ${fija?"disabled":""} onclick="abrirSelectorSucursal()">
     <span class="emoji-suc" style="background:${colorSeguro(s.colorSuave)}">${esc(s.emoji||"🏪")}</span>
     <span><b>Estás en: ${esc(s.nombre)}</b>
-    <small>${esc([s.direccion,s.telefono].filter(Boolean).join(" · ")||"Toca para cambiar de sucursal")}</small></span>
-    <span class="cambiar">Cambiar ▾</span></button>`;
+    <small>${fija?"Tu sucursal · ventas y facturación independientes":
+      esc([s.direccion,s.telefono].filter(Boolean).join(" · ")||"Toca para cambiar de sucursal")}</small></span>
+    ${fija?`<span class="cambiar">🔒 Tu sucursal</span>`:`<span class="cambiar">Cambiar ▾</span>`}</button>`;
 }
 function pintarSelectorSucursal(){
   ["selectorSucursalInicio","selectorSucursalVender"].forEach(id=>{
@@ -1870,6 +1926,7 @@ function vendidoHoySucursal(id){
     (id?(v.sucursalId===id):!v.sucursalId)).reduce((a,v)=>a+v.total,0);
 }
 function abrirSelectorSucursal(){
+  if(sucursalUsuarioId())return;
   const actual=sucursalActual();
   abrirModal(`<h3>🏪 ¿En qué sucursal estás?</h3>
     <div class="desc">Toca tu sucursal. Las ventas nuevas se guardan ahí.</div>
@@ -1889,39 +1946,44 @@ function abrirSelectorSucursal(){
     </div>`);
 }
 function elegirSucursal(id){
-  datos.sucursalActualId=id;guardar();cerrarModal();pintarTodo();
+  if(sucursalUsuarioId()&&sucursalUsuarioId()!==id)return;
+  datos.sucursalActualId=id;pos=nuevoPos();
+  filtroVentaSucursal="actual";filtroFacturaSucursal="actual";
+  guardar();cerrarModal();pintarTodo();
 }
 function pintarResumen(){
+  forzarSucursalUsuario();
   const mes=hoy().slice(0,7);
-  const delMes=datos.ventas.filter(v=>v.estado!=="cancelada"&&v.fecha.startsWith(mes));
+  const ventasSuc=ventasSucursalActual(), facturasSuc=facturasSucursalActual();
+  const delMes=ventasSuc.filter(v=>v.estado!=="cancelada"&&v.fecha.startsWith(mes));
   animarNumero(document.getElementById("vendidoMes"),delMes.reduce((a,v)=>a+v.total,0),dinero);
   document.getElementById("resumenMes").textContent=delMes.length?
     delMes.length+" venta(s) en "+mes:"Sin ventas todavía";
   animarNumero(document.getElementById("numVentas"),
-    datos.ventas.filter(v=>v.estado!=="cancelada").length,enteroAnim);
+    ventasSuc.filter(v=>v.estado!=="cancelada").length,enteroAnim);
   animarNumero(document.getElementById("numFacturas"),
-    datos.facturas.filter(f=>f.estado!=="cancelada").length,enteroAnim);
+    facturasSuc.filter(f=>f.estado!=="cancelada").length,enteroAnim);
   animarNumero(document.getElementById("numCobrar"),
-    datos.ventas.filter(v=>v.estado==="credito").reduce((a,v)=>a+v.saldo,0),dinero);
-  animarNumero(document.getElementById("numCatalogo"),datos.productos.length,enteroAnim);
+    ventasSuc.filter(v=>v.estado==="credito").reduce((a,v)=>a+v.saldo,0),dinero);
+  animarNumero(document.getElementById("numCatalogo"),productosSucursalActual().length,enteroAnim);
   animarNumero(document.getElementById("numSucursales"),sucursalesActivas().length,enteroAnim);
   animarNumero(document.getElementById("numCotizaciones"),
-    datos.cotizaciones.filter(c=>c.estado==="abierta").length,enteroAnim);
+    datos.cotizaciones.filter(c=>c.estado==="abierta"&&enSucursal(c,sucursalActual()?.id)).length,enteroAnim);
   const elCaja=document.getElementById("numCaja");
   if(elCaja)animarNumero(elCaja,resumenCaja(hoy(),sucursalActual()?sucursalActual().id:null).esperado,dinero);
   const elAp=document.getElementById("numApartados");
-  if(elAp)animarNumero(elAp,datos.apartados.filter(a=>a.estado==="apartado").length,enteroAnim);
+  if(elAp)animarNumero(elAp,datos.apartados.filter(a=>a.estado==="apartado"&&enSucursal(a,sucursalActual()?.id)).length,enteroAnim);
   const elSb=document.getElementById("numStockBajo");
-  if(elSb)animarNumero(elSb,datos.productos.filter(p=>p.tipo==="producto"&&
+  if(elSb)animarNumero(elSb,productosSucursalActual().filter(p=>p.tipo==="producto"&&
     p.stock!==null&&p.stock!==undefined&&
     (stockEn(p,sucursalActual()?sucursalActual().id:null)??0)<=(p.stockMinimo??3)).length,enteroAnim);
   const rs=document.getElementById("resumenSucursales");
-  if(rs)rs.innerHTML=sucursalesActivas().length>1?sucursalesActivas().map(s=>`
+  if(rs)rs.innerHTML=(!sucursalUsuarioId()&&sucursalesActivas().length>1)?sucursalesActivas().map(s=>`
     <button class="mini-sucursal" onclick="elegirSucursal('${s.id}')">
       <div>${esc(s.emoji||"🏪")} <b>${esc(s.nombre)}</b></div>
       <div class="monto-suc">${dinero(vendidoHoySucursal(s.id))}</div>
       <div class="detalle">vendido hoy</div></button>`).join(""):"";
-  const ultimas=[...datos.ventas].sort((a,b)=>b.creada-a.creada).slice(0,3);
+  const ultimas=[...ventasSuc].sort((a,b)=>b.creada-a.creada).slice(0,3);
   document.getElementById("ultimasVentas").innerHTML=ultimas.length?ultimas.map(tarjetaVenta).join(""):
     `<div class="vacio"><div class="grande">🛒</div><b>Aún no hay ventas</b>
      Toca el botón verde VENDER para empezar.</div>`;
@@ -1948,7 +2010,7 @@ function tarjetaVenta(v){
 
 /* ===== Ventas POS ===== */
 function categorias(){
-  return ["Todas",...new Set(datos.productos.flatMap(p=>[p.categoria,p.marca]).filter(Boolean))];
+  return ["Todas",...new Set(productosSucursalActual().flatMap(p=>[p.categoria,p.marca]).filter(Boolean))];
 }
 const COLORES_POS=["#1764A5","#1e9e6a","#f9ab00","#ea4335","#4285f4","#9334e6","#e8710a","#0097a7"];
 function colorPos(nombre){
@@ -2003,9 +2065,9 @@ function pintarProductos(){
     `<button class="chip ${pos.categoria===cat?"sel":""}" data-cat="${esc(cat)}" onclick="pos.categoria=this.dataset.cat;pintarProductos()">${emojiCategoria(cat)} ${esc(cat)}</button>`).join("");
   const q=(pos.busqueda||"").toLowerCase();
   const ventasPorProducto={};
-  datos.ventas.forEach(v=>{if(v.estado!=="cancelada")(v.items||[]).forEach(it=>{
+  ventasSucursalActual().forEach(v=>{if(v.estado!=="cancelada")(v.items||[]).forEach(it=>{
     ventasPorProducto[it.productoId]=(ventasPorProducto[it.productoId]||0)+(Number(it.cantidad)||0);});});
-  const lista=datos.productos.filter(p=>
+  const lista=productosSucursalActual().filter(p=>
     (pos.categoria==="Todas"||p.categoria===pos.categoria||p.marca===pos.categoria)&&
     (!q||(p.nombre+" "+p.codigoBarras+" "+p.codigoInterno).toLowerCase().includes(q)))
     .sort((a,b)=>((b.favorito?1:0)-(a.favorito?1:0))||
@@ -2030,7 +2092,10 @@ function pintarProductos(){
         ${conStock?`<span class="pill ${existencia<=(p.stockMinimo??3)?"stock-bajo":""}">${existencia<=0?"🔴 Agotado":existencia<=(p.stockMinimo??3)?"⚠️":"✅"} Quedan ${existencia}</span>`:""}
         ${p.favorito?`<span class="pill favorito">⭐ Favorito</span>`:""}<span class="pill iva">🧾 IVA ✓</span>
       </div>
-      <div class="precio">${dinero(p.precio)}</div>
+      <div class="precio">${dinero(Number((pos.preciosSel||{})[p.id])||p.precio)}</div>
+      ${preciosDe(p).length>1?`<div class="precios-rapidos">${preciosDe(p).map(pr=>
+        `<button class="precio-rapido ${(Number((pos.preciosSel||{})[p.id])||p.precio)===pr?"sel":""}"
+          onclick="event.stopPropagation();pos.preciosSel=pos.preciosSel||{};pos.preciosSel['${p.id}']=${pr};pintarProductos();pintarCarrito()">${dinero(pr)}</button>`).join("")}</div>`:""}
       ${cant?`<div class="cantidad">
         <button aria-label="Quitar uno" onclick="event.stopPropagation();cambiarCantidad('${p.id}',-1,this)">−</button>
         <div class="valor">${cant}</div>
@@ -2123,8 +2188,8 @@ let ultimoTotalCarrito=0;
 function agregarPrimeroBusqueda(){
   const q=(pos.busqueda||"").toLowerCase().trim();
   if(!q)return;
-  const p=datos.productos.find(x=>(x.codigoBarras||"").toLowerCase()===q)||
-    datos.productos.find(x=>(x.nombre+" "+x.codigoBarras+" "+x.codigoInterno).toLowerCase().includes(q));
+  const p=productosSucursalActual().find(x=>(x.codigoBarras||"").toLowerCase()===q)||
+    productosSucursalActual().find(x=>(x.nombre+" "+x.codigoBarras+" "+x.codigoInterno).toLowerCase().includes(q));
   if(!p)return;
   cambiarCantidad(p.id,1,null);
   pos.busqueda="";const b=document.getElementById("buscarProducto");if(b)b.value="";
@@ -2148,7 +2213,7 @@ function confirmarVentaRapida(){
 function ventaRapida(){
   if(!itemsCarrito().length)return;
   pos.clienteId=null;
-  pago={tipo:"contado",formaPago:"Efectivo",cuentaId:datos.cuentas[0]?.id||null,
+  pago={tipo:"contado",formaPago:"Efectivo",cuentaId:cuentasSucursal()[0]?.id||null,
         descuentos:0,isr:0,ieps:0,intereses:0,comision:0,recibido:"",
         vendedor:pos.vendedor||"",usarPuntos:false,diasCredito:30,notas:"",mas:false};
   realizarVenta();
@@ -2193,7 +2258,7 @@ const ultimaFormaPago=()=>{
 function abrirPago(){
   const items=itemsCarrito();
   if(!items.length)return;
-  pago={tipo:"contado",formaPago:ultimaFormaPago(),cuentaId:datos.cuentas[0]?.id||null,
+  pago={tipo:"contado",formaPago:ultimaFormaPago(),cuentaId:cuentasSucursal()[0]?.id||null,
         descuentos:0,isr:0,ieps:0,intereses:0,comision:0,recibido:"",vendedor:pos.vendedor||"",
         usarPuntos:false,diasCredito:30,notas:"",mas:false};
   pintarPago();
@@ -2249,7 +2314,7 @@ function pintarPago(){
         <span>${dinero(it.precio)} × ${it.cantidad}</span></div>
         <div class="suma">${dinero(it.importe)}</div></div>`).join("")}
       <label class="campo">Cuenta receptora</label>
-      <div class="chips">${datos.cuentas.length?datos.cuentas.map(c=>
+      <div class="chips">${cuentasSucursal().length?cuentasSucursal().map(c=>
         `<button class="chip ${pago.cuentaId===c.id?"sel":""}" onclick="pago.cuentaId='${c.id}';pintarPago()">${esc(c.nombre)}</button>`).join("")
         :`<span class="detalle">Sin cuentas en catálogo. </span><button class="chip" onclick="abrirCuenta(null,'pago')">＋ Agregar cuenta</button>`}</div>
       ${pago.formaPago==="Efectivo"&&pago.tipo==="contado"?`
@@ -2327,7 +2392,7 @@ function realizarVenta(){
   }
   const cuenta=cuentaDe(pago.cuentaId);
   const venta={
-    id:uid(),idempotencyKey:uid()+uid(),folio:"V-"+String(datos.folioVenta++).padStart(4,"0"),
+    id:uid(),idempotencyKey:uid()+uid(),folio:siguienteFolioSucursal("ventas",sucursal.id,"V-"),
     fecha:hoy(),creada:Date.now(),
     clienteId:pos.clienteId,clienteNombre:cliente?cliente.nombre:"",
     vendedor:pago.vendedor.trim(),
@@ -2388,7 +2453,7 @@ function abrirEticket(ventaId,recien){
 function filtrosExtraVenta(){
   return (["semana","mes"].includes(filtroFechaVenta)?1:0)
     +(["facturada","cancelada"].includes(filtroVenta)?1:0)
-    +(filtroVentaSucursal!=="todas"?1:0);
+    +(filtroVentaSucursal!=="actual"?1:0);
 }
 function pintarVentas(){
   const extra=filtrosExtraVenta();
@@ -2408,8 +2473,8 @@ function pintarVentas(){
     +`<button class="chip ${extra?"sel":""}" onclick="abrirFiltrosVentas()">⚙️ Filtros${
       extra?`<span class="contador">${extra}</span>`:""}</button>`;
   const rv=document.getElementById("resumenVentas");
-  if(rv){const hoyVentas=datos.ventas.filter(v=>v.estado!=="cancelada"&&v.fecha===hoy());
-    const mesVentas=datos.ventas.filter(v=>v.estado!=="cancelada"&&v.fecha.startsWith(hoy().slice(0,7)));
+  if(rv){const hoyVentas=ventasSucursalActual().filter(v=>v.estado!=="cancelada"&&v.fecha===hoy());
+    const mesVentas=ventasSucursalActual().filter(v=>v.estado!=="cancelada"&&v.fecha.startsWith(hoy().slice(0,7)));
     rv.innerHTML=`<div class="dato"><span class="etiqueta">📅 Hoy</span>
       <span class="monto">${dinero(hoyVentas.reduce((a,v)=>a+v.total,0))}</span>
       <span class="conteo">${hoyVentas.length} venta(s)</span></div>
@@ -2425,7 +2490,7 @@ function pintarVentas(){
       return v.estado===filtroVenta;
     })
     .filter(v=>enPeriodo(v.fecha,filtroFechaVenta))
-    .filter(v=>filtroVentaSucursal==="todas"||v.sucursalId===filtroVentaSucursal)
+    .filter(v=>sucursalUsuarioId()?v.sucursalId===sucursalUsuarioId():(filtroVentaSucursal==="todas"||v.sucursalId===(filtroVentaSucursal==="actual"?sucursalActual()?.id:filtroVentaSucursal)))
     .filter(v=>!q||(v.folio+" "+v.clienteNombre+" "+(v.vendedor||"")+" "+nombreSucursalVenta(v)+" "+(v.notas||"")).toLowerCase().includes(q))
     .sort((a,b)=>b.creada-a.creada);
   document.getElementById("listaVentas").innerHTML=lista.length?lista.map(tarjetaVenta).join(""):
@@ -2447,7 +2512,7 @@ function pintarFiltrosVentas(){
     ${chips([["todas","Todas"],["pagada","✅ Pagadas"],["credito","💳 A crédito"],
              ["facturada","📄 Facturadas"],["sinfacturar","✏️ Sin facturar"],["cancelada","🚫 Canceladas"]],b.estado,"borradorEstadoVenta")}
     <div class="grupo-filtro">🏪 Sucursal</div>
-    ${chips([["todas","Todas las sucursales"],
+    ${chips([["actual","🏪 Solo esta sucursal"],["todas","Todas las sucursales"],
              ...datos.sucursales.map(su=>[su.id,esc(su.emoji||"🏪")+" "+esc(su.nombre)])],b.sucursal,"borradorSucursalVenta")}
     <div class="acciones">
       <button class="btn sec" onclick="limpiarFiltrosVentas()">Limpiar</button>
@@ -2458,7 +2523,7 @@ function borradorFechaVenta(id){borradorFiltrosVenta.fecha=id;pintarFiltrosVenta
 function borradorEstadoVenta(id){borradorFiltrosVenta.estado=id;pintarFiltrosVentas();}
 function borradorSucursalVenta(id){borradorFiltrosVenta.sucursal=id;pintarFiltrosVentas();}
 function limpiarFiltrosVentas(){
-  borradorFiltrosVenta={fecha:"todo",estado:"todas",sucursal:"todas"};
+  borradorFiltrosVenta={fecha:"todo",estado:"todas",sucursal:"actual"};
   pintarFiltrosVentas();
 }
 function aplicarFiltrosVentas(){
@@ -2541,7 +2606,7 @@ function cancelarVenta(id){
 
 /* ===== Cuentas por cobrar ===== */
 function pintarCobrar(){
-  const lista=datos.ventas.filter(v=>v.estado==="credito"&&v.saldo>0)
+  const lista=ventasSucursalActual().filter(v=>v.estado==="credito"&&v.saldo>0)
     .sort((a,b)=>b.creada-a.creada);
   document.getElementById("listaCobrar").innerHTML=lista.length?lista.map(v=>`
     <button class="item" onclick="abrirAbono('${v.id}')">
@@ -2557,7 +2622,7 @@ function pintarCobrar(){
 let abonoEstado=null;
 function abrirAbono(ventaId){
   const v=ventaDe(ventaId);
-  abonoEstado={ventaId,monto:"",formaPago:"Transferencia",cuentaId:datos.cuentas[0]?.id||null};
+  abonoEstado={ventaId,monto:"",formaPago:"Transferencia",cuentaId:cuentasSucursal()[0]?.id||null};
   const abonos=datos.abonos.filter(a=>a.ventaId===ventaId);
   abrirModal(`<h3>Abono · ${esc(v.folio)}</h3>
     <div class="desc">${esc(v.clienteNombre)} · Total ${dinero(v.total)} · Saldo ${dinero(v.saldo)}</div>
@@ -2572,7 +2637,7 @@ function abrirAbono(ventaId){
       `<button class="chip ${abonoEstado.formaPago===nombre?"sel":""}" data-forma="${nombre}"
         onclick="abonoEstado.formaPago='${nombre}';marcarChips('chipsAbono','data-forma','${nombre}')">${nombre}</button>`).join("")}</div>
     <label class="campo">Cuenta receptora</label>
-    <div class="chips" id="chipsAbonoCuenta">${datos.cuentas.length?datos.cuentas.map(c=>
+    <div class="chips" id="chipsAbonoCuenta">${cuentasSucursal(ventaDe(ventaId)?.sucursalId).length?cuentasSucursal(ventaDe(ventaId)?.sucursalId).map(c=>
       `<button class="chip ${abonoEstado.cuentaId===c.id?"sel":""}" data-cuenta="${c.id}"
         onclick="abonoEstado.cuentaId='${c.id}';marcarChips('chipsAbonoCuenta','data-cuenta','${c.id}')">${esc(c.nombre)}</button>`).join("")
       :`<span class="detalle">Sin cuentas en catálogo.</span>`}</div>
@@ -2731,7 +2796,7 @@ function crearFacturaPublico(v){
   if(!v||v.facturada)return facturaDe(v&&v.facturaId)||null;
   const forma=FORMAS_PAGO.find(([nombre])=>nombre===v.formaPago)||["Por definir","99"];
   const factura={
-    id:uid(),idempotencyKey:uid()+uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
+    id:uid(),idempotencyKey:uid()+uid(),folio:siguienteFolioSucursal("facturas",v.sucursalId,"F-"),
     ventaId:v.id,ventaFolio:v.folio,fecha:hoy(),creada:Date.now(),
     estado:"timbrada",demo:true,tipoReceptor:"Nacional",publico:true,
     receptor:{razonSocial:"PÚBLICO EN GENERAL",rfc:"XAXX010101000",email:"",
@@ -2740,7 +2805,7 @@ function crearFacturaPublico(v){
     sucursalEmoji:emojiSucursalVenta(v),serie:serieSucursal(v.sucursalId),tipoDocumento:"factura",
     lugarExpedicion:v.sucursalCp||datos.emisor.cp||"",
     emisor:{...datos.emisor},notas:"",folioSustituido:"",
-    items:v.items.map(it=>({...it})),
+    items:itemsPublicoGeneral(v.items),
     subtotal:v.subtotal,descuento:v.descuentos,ieps:v.ieps,iva:v.iva,total:v.total,
     formaPago:v.formaPago,formaPagoSat:forma[1],
     metodoPago:v.tipo==="credito"?"PPD":"PUE",
@@ -2787,7 +2852,7 @@ function generarFactura(){
   }
   const forma=FORMAS_PAGO.find(([nombre])=>nombre===v.formaPago)||["Por definir","99"];
   const factura={
-    id:uid(),idempotencyKey:uid()+uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
+    id:uid(),idempotencyKey:uid()+uid(),folio:siguienteFolioSucursal("facturas",v.sucursalId,"F-"),
     ventaId:v.id,ventaFolio:v.folio,fecha:hoy(),creada:Date.now(),
     estado:"timbrada",demo:true,
     tipoReceptor:f.tipoReceptor,publico:f.publico,receptor,
@@ -2796,7 +2861,7 @@ function generarFactura(){
     lugarExpedicion:v.sucursalCp||datos.emisor.cp||"",
     emisor:{...datos.emisor},
     notas:f.notas.trim(),folioSustituido:f.folioSustituido.trim(),
-    items:v.items.map(it=>({...it})),
+    items:f.publico?itemsPublicoGeneral(v.items):v.items.map(it=>({...it})),
     subtotal:v.subtotal,descuento:v.descuentos,ieps:v.ieps,iva:v.iva,total:v.total,
     formaPago:v.formaPago,formaPagoSat:forma[1],
     metodoPago:v.tipo==="credito"?"PPD":"PUE",
@@ -2810,7 +2875,7 @@ function generarFactura(){
 }
 function pintarFacturas(){
   const filtros=[["todas","Todas"],["timbrada","📄 Facturas"],["cancelada","🚫 Canceladas"]];
-  const extraFactura=filtroFacturaSucursal!=="todas"?1:0;
+  const extraFactura=filtroFacturaSucursal!=="actual"?1:0;
   document.getElementById("filtrosFactura").innerHTML=filtros.map(([id,tx])=>
     `<button class="chip ${filtroFactura===id?"sel":""}" onclick="filtroFactura='${id}';pintarFacturas()">${tx}</button>`).join("")
     +`<button class="chip ${extraFactura?"sel":""}" onclick="abrirFiltrosFacturas()">⚙️ Filtros${
@@ -2818,7 +2883,7 @@ function pintarFacturas(){
   const q=(document.getElementById("buscarFactura").value||"").toLowerCase();
   const lista=datos.facturas
     .filter(f=>filtroFactura==="todas"||f.estado===filtroFactura)
-    .filter(f=>filtroFacturaSucursal==="todas"||f.sucursalId===filtroFacturaSucursal)
+    .filter(f=>sucursalUsuarioId()?f.sucursalId===sucursalUsuarioId():(filtroFacturaSucursal==="todas"||f.sucursalId===(filtroFacturaSucursal==="actual"?sucursalActual()?.id:filtroFacturaSucursal)))
     .filter(f=>!q||(f.folio+" "+f.receptor.razonSocial+" "+f.receptor.rfc).toLowerCase().includes(q))
     .sort((a,b)=>b.creada-a.creada);
   document.getElementById("listaFacturas").innerHTML=lista.length?lista.map(f=>`
@@ -2840,18 +2905,20 @@ function pintarFiltrosFacturas(){
   abrirModal(`<h3>⚙️ Filtros de facturas</h3>
     <div class="grupo-filtro">🏪 Sucursal</div>
     <div class="chips">
+      <button class="chip ${borradorSucursalFactura==="actual"?"sel":""}"
+        onclick="borradorSucursalFactura='actual';pintarFiltrosFacturas()">🏪 Solo esta sucursal</button>
       <button class="chip ${borradorSucursalFactura==="todas"?"sel":""}"
         onclick="borradorSucursalFactura='todas';pintarFiltrosFacturas()">Todas las sucursales</button>
       ${datos.sucursales.map(su=>`<button class="chip ${borradorSucursalFactura===su.id?"sel":""}"
         onclick="borradorSucursalFactura='${su.id}';pintarFiltrosFacturas()">${esc(su.emoji||"🏪")} ${esc(su.nombre)}</button>`).join("")}
     </div>
     <div class="acciones">
-      <button class="btn sec" onclick="borradorSucursalFactura='todas';pintarFiltrosFacturas()">Limpiar</button>
+      <button class="btn sec" onclick="borradorSucursalFactura='actual';pintarFiltrosFacturas()">Limpiar</button>
       <button class="btn verde" onclick="aplicarFiltrosFacturas()">Aplicar</button>
     </div>`);
 }
 function aplicarFiltrosFacturas(){
-  filtroFacturaSucursal=borradorSucursalFactura||"todas";
+  filtroFacturaSucursal=borradorSucursalFactura||"actual";
   borradorSucursalFactura=null;cerrarModal();pintarFacturas();
 }
 function verFactura(id,recien){
@@ -2886,11 +2953,13 @@ function verFactura(id,recien){
           <span>USO DE CFDI: ${esc(r.uso)}</span></div>
       </div>
       <table class="tabla"><thead><tr>
-        <th>Clave</th><th>Cant</th><th>Unidad</th><th>Descripción</th><th class="num">P/U</th><th class="num">Importe</th>
+        <th>Clave SAT</th><th>Cant</th><th>Unidad SAT</th><th>Descripción</th><th class="num">P/U</th><th class="num">Importe</th>
       </tr></thead><tbody>
       ${f.items.map(it=>{
         const pu=r2(it.precio/(1+(Number(it.iva)||0)/100));
-        return `<tr><td>${esc(it.clave)}</td><td>${it.cantidad}</td><td>${esc(it.unidad)}</td>
+        const claveSat=f.publico?"01010101":(it.clave||"01010101");
+        const unidadSat=f.publico?"ACT · Actividad":unidadSatTexto(it.unidad);
+        return `<tr><td>${esc(claveSat)}</td><td>${it.cantidad}</td><td>${esc(unidadSat)}</td>
           <td>${esc(it.nombre)}</td><td class="num">${dinero(pu)}</td>
           <td class="num">${dinero(r2(pu*it.cantidad))}</td></tr>`;
       }).join("")}
@@ -3021,9 +3090,10 @@ function pintarCatalogo(){
   const cont=document.getElementById("contenidoCatalogo");
   if(catalogo==="sucursales"){
     const actual=sucursalActual();
+    const sucursalesVisibles=sucursalUsuarioId()?datos.sucursales.filter(su=>su.id===sucursalUsuarioId()):datos.sucursales;
     cont.innerHTML=`<div class="fila-titulo"><h2>🏪 Sucursales</h2>
       <button class="btn derecha" onclick="abrirSucursal()">＋ Sucursal</button></div>
-      ${datos.sucursales.length?`<div class="sucursales-grid">${datos.sucursales.map(su=>`
+      ${sucursalesVisibles.length?`<div class="sucursales-grid">${sucursalesVisibles.map(su=>`
         <button class="tarjeta-sucursal ${actual&&actual.id===su.id?"actual":""} ${su.activa===false?"inactiva":""}"
           onclick="abrirSucursal('${su.id}')">
           <span class="emoji-suc" style="background:${colorSeguro(su.colorSuave)}">${esc(su.emoji||"🏪")}</span>
@@ -3036,13 +3106,15 @@ function pintarCatalogo(){
   }else if(catalogo==="productos"){
     cont.innerHTML=`<div class="fila-titulo"><h2>Productos y servicios</h2>
       <button class="btn derecha" onclick="abrirProducto()">＋ Producto / servicio</button></div>
-      <div class="lista">${datos.productos.length?datos.productos.map(p=>`
+      <div class="lista">${productosSucursalActual().length?productosSucursalActual().map(p=>`
         <button class="item" onclick="abrirProducto('${p.id}')">
           <div class="avatar" style="background:${colorSuavePos(p.categoria||p.nombre)}">${emojiDe(p)}</div>
           <div><div class="principal">${esc(p.nombre)}</div>
           <div class="detalle">${p.tipo==="producto"?"Producto":"Servicio"}${p.categoria?" · "+esc(p.categoria):""}
             ${p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined?" · Stock: "+p.stock:""}
-            ${p.marca?" · 🏷️ "+esc(p.marca):""}${p.codigoBarras?" · "+esc(p.codigoBarras):""}</div></div>
+            ${p.marca?" · 🏷️ "+esc(p.marca):""}${p.codigoBarras?" · "+esc(p.codigoBarras):""}
+            · 🏪 ${esc(sucursalDe(p.sucursalId)?.nombre||"Sin sucursal")}
+            ${preciosDe(p).length>1?" · 💲 "+preciosDe(p).map(dinero).join(" / "):""}</div></div>
           <div class="importe">${dinero(p.precio)}</div></button>`).join("")
         :`<div class="vacio"><div class="grande">📦</div><b>Catálogo vacío</b>
            Agrega lo que Esteban vende, con precio ya con IVA incluido.</div>`}</div>`;
@@ -3061,14 +3133,14 @@ function pintarCatalogo(){
     const suc=sucursalActual();
     cont.innerHTML=`<div class="fila-titulo"><h2>🏬 Inventario · ${esc(suc?suc.nombre:"Matriz")}</h2>
       <button class="btn derecha" onclick="abrirInventario()">⚙️ Ajustar / historial</button></div>
-      <div class="lista">${datos.productos.filter(p=>p.tipo==="producto").length?
-        datos.productos.filter(p=>p.tipo==="producto").map(p=>{
+      <div class="lista">${productosSucursalActual().filter(p=>p.tipo==="producto").length?
+        productosSucursalActual().filter(p=>p.tipo==="producto").map(p=>{
           const ex=stockEn(p,suc?suc.id:null);
           return `<button class="item" onclick="abrirAjusteInventario('${p.id}')">
             <div class="avatar" style="background:${colorSuavePos(p.categoria||p.nombre)}">${emojiDe(p)}</div>
             <div><div class="principal">${esc(p.nombre)}</div>
             <div class="detalle">${ex===null?"Sin control de stock":ex<=0?"🔴 Agotado":ex<=(p.stockMinimo??3)?"⚠️ Stock bajo":"✅ Bien"}
-            ${datos.sucursales.length>1?" · "+datos.sucursales.map(s=>esc(s.nombre)+": "+(stockEn(p,s.id)??"—")).join(" · "):""}</div></div>
+            ${!sucursalUsuarioId()&&datos.sucursales.length>1?" · "+datos.sucursales.map(s=>esc(s.nombre)+": "+(stockEn(p,s.id)??"—")).join(" · "):""}</div></div>
             <div class="importe">${ex??"—"}</div></button>`;}).join("")
         :`<div class="vacio"><div class="grande">📦</div><b>Sin productos</b>Agrega productos con stock.</div>`}</div>`;
   }else if(catalogo==="vendedores"){
@@ -3085,11 +3157,12 @@ function pintarCatalogo(){
   }else{
     cont.innerHTML=`<div class="fila-titulo"><h2>Bancos y cuentas receptoras</h2>
       <button class="btn derecha" onclick="abrirCuenta()">＋ Cuenta</button></div>
-      <div class="lista">${datos.cuentas.length?datos.cuentas.map(c=>`
+      <div class="lista">${cuentasSucursal().length?cuentasSucursal().map(c=>`
         <button class="item" onclick="abrirCuenta('${c.id}')">
           <div class="avatar">🏦</div>
           <div><div class="principal">${esc(c.nombre)}</div>
-          <div class="detalle">${esc([c.banco,c.cuenta].filter(Boolean).join(" · ")||"Cuenta receptora")}</div></div>
+          <div class="detalle">${esc([c.banco,c.cuenta].filter(Boolean).join(" · ")||"Cuenta receptora")}
+            · 🏪 ${esc(sucursalDe(c.sucursalId)?.nombre||"Sin sucursal")}</div></div>
           <div class="importe">›</div></button>`).join("")
         :`<div class="vacio"><div class="grande">🏦</div><b>Sin cuentas</b>
            Agrega la caja y las cuentas donde Esteban recibe pagos.</div>`}</div>`;
@@ -3167,10 +3240,17 @@ function borrarCliente(id){
   if(pos.clienteId===id)pos.clienteId=null;
   guardar();cerrarModal();pintarTodo();
 }
+function chipsSucursalForm(){
+  if(sucursalUsuarioId())return `<div class="ok">🏪 Sucursal: <b>${esc(sucursalActual()?.nombre||"")}</b></div>`;
+  return `<label class="campo">🏪 Sucursal</label><div class="chips">${
+    sucursalesActivas().map(su=>`<button class="chip ${formEstado.sucursalId===su.id?"sel":""}"
+      onclick="formEstado.sucursalId='${su.id}';this.parentElement.querySelectorAll('.chip').forEach(c=>c.classList.remove('sel'));this.classList.add('sel')">${esc(su.emoji||"🏪")} ${esc(su.nombre)}</button>`).join("")}</div>`;
+}
 function abrirProducto(id){
   const p=id?productoDe(id):{nombre:"",tipo:"servicio",categoria:"",codigoBarras:"",
     codigoInterno:"",stock:"",precio:"",iva:16,clave:"01010101",unidad:"E48 · Servicio"};
-  formEstado={...p};
+  formEstado={...p,sucursalId:p.sucursalId||sucursalActual()?.id||null,
+    preciosTxt:preciosDe(p).join(", ")};
   abrirModal(`<h3>${id?"Editar":"Nuevo"} producto / servicio</h3>
     <div class="desc">El precio ya incluye IVA; el sistema lo desglosa al vender.</div>
     <label class="campo">Tipo</label>
@@ -3181,8 +3261,10 @@ function abrirProducto(id){
         onclick="formEstado.tipo='servicio';marcarChips('chipsTipo','data-tipo','servicio')">🛎️ Servicio</button>
     </div>
     ${campoForm("Nombre *","nombre")}
+    ${chipsSucursalForm()}
+    ${campoForm("💲 Precios rápidos (hasta 6, separados por coma)","preciosTxt",'inputmode="decimal" placeholder="Ej. 100, 150, 200"')}
     <div class="dos">
-      <div>${campoForm("Precio con IVA incluido *","precio",'type="number" min="0" step="0.01" inputmode="decimal"')}</div>
+      <div>${campoForm("Precio principal con IVA *","precio",'type="number" min="0" step="0.01" inputmode="decimal"')}</div>
       <div>${campoForm("Stock (solo productos)","stock",'type="number" min="0" step="1" inputmode="numeric"')}</div>
       <div>${campoForm("Costo (para utilidad)","costo",'type="number" min="0" step="0.01" inputmode="decimal"')}</div>
       <div>${campoForm("Precio mayoreo (desde 10 pzas)","precioMayoreo",'type="number" min="0" step="0.01" inputmode="decimal"')}</div>
@@ -3219,7 +3301,12 @@ function guardarProducto(id){
   }
   const stock=formEstado.stock===""||formEstado.stock===null||formEstado.stock===undefined?
     null:Math.max(0,Math.floor(Number(formEstado.stock)||0));
+  const precios=[...new Set(String(formEstado.preciosTxt||"").split(",")
+    .map(x=>r2(x)).filter(x=>x>0))].slice(0,6);
+  if(!precios.includes(precio))precios.unshift(precio);
   const d={nombre:formEstado.nombre.trim(),tipo:formEstado.tipo||"servicio",
+    sucursalId:sucursalUsuarioId()||formEstado.sucursalId||sucursalActual()?.id||null,
+    precios:precios.slice(0,6),
     categoria:String(formEstado.categoria||"").trim(),
     marca:String(formEstado.marca||"").trim(),
     codigoBarras:String(formEstado.codigoBarras||"").trim(),
@@ -3241,10 +3328,11 @@ function borrarProducto(id){
 }
 function abrirCuenta(id,volverA){
   const c=id?cuentaDe(id):{nombre:"",banco:"",cuenta:""};
-  formEstado={...c};
+  formEstado={...c,sucursalId:c.sucursalId||sucursalActual()?.id||null};
   abrirModal(`<h3>${id?"Editar cuenta":"Cuenta receptora nueva"}</h3>
     <div class="desc">Caja o banco donde Esteban recibe el pago.</div>
     ${campoForm("Nombre * (ej. Caja principal)","nombre")}
+    ${chipsSucursalForm()}
     <div class="dos">
       <div>${campoForm("Banco","banco")}</div>
       <div>${campoForm("Cuenta / CLABE (referencia)","cuenta")}</div>
@@ -3262,7 +3350,8 @@ function guardarCuenta(id,volverA){
     return;
   }
   const d={nombre:formEstado.nombre.trim(),banco:String(formEstado.banco||"").trim(),
-           cuenta:String(formEstado.cuenta||"").trim()};
+           cuenta:String(formEstado.cuenta||"").trim(),
+           sucursalId:sucursalUsuarioId()||formEstado.sucursalId||sucursalActual()?.id||null};
   if(id)Object.assign(cuentaDe(id),d);
   else{const nueva={id:uid(),...d};datos.cuentas.push(nueva);
        if(volverA==="pago"&&pago)pago.cuentaId=nueva.id;}
@@ -3321,6 +3410,7 @@ function pintarFormSucursal(id){
       <div>${campoForm("Teléfono","telefono",'inputmode="tel"')}</div>
       <div>${campoForm("CP · lugar de expedición","cp",'inputmode="numeric" maxlength="5"')}</div>
       <div>${campoForm("Serie de facturas (ej. A)","serie")}</div>
+      <div>${campoForm("🧾 Serie Factura.com (ID numérico)","facturacomSerieId",'inputmode="numeric" placeholder="Ej. 1420098"')}</div>
     </div>
     <label class="campo">Emoji de la sucursal</label>
     <div class="selector-visual">${EMOJIS_SUCURSAL.map(e=>
@@ -3347,6 +3437,7 @@ function guardarSucursal(id){
   const d={nombre:formEstado.nombre.trim(),direccion:String(formEstado.direccion||"").trim(),
     telefono:String(formEstado.telefono||"").trim(),cp:String(formEstado.cp||"").trim(),
     emoji:formEstado.emoji||"🏪",serie:String(formEstado.serie||"").trim().toUpperCase(),
+    facturacomSerieId:Math.max(0,Math.floor(Number(formEstado.facturacomSerieId)||0))||null,
     color:formEstado.color||"#1764A5",
     colorSuave:formEstado.colorSuave||"#e3eff8",activa:formEstado.activa!==false};
   let su;
@@ -4439,7 +4530,7 @@ async function borrarTodo(){
 }
 
 /* ===== Usuarios, roles, respaldos y auditoría (solo admin) ===== */
-let usuariosLista=[], usuarioForm={nombre:"",correo:"",clave:"",rol:"cajero"};
+let usuariosLista=[], usuarioForm={nombre:"",correo:"",clave:"",rol:"cajero",sucursalId:""};
 async function abrirUsuarios(){
   abrirModal(`<h3>👥 Usuarios y roles</h3><div class="desc">Cargando…</div>`);
   try{
@@ -4457,11 +4548,12 @@ function pintarUsuarios(error){
       <div class="item">
         <div class="avatar">${u.rol==="admin"?"👑":"🧑‍💼"}</div>
         <div><div class="principal">${esc(u.nombre)} ${u.activo?"":"· ⏸️ desactivado"}</div>
-        <div class="detalle">${esc(u.correo)} · ${u.rol==="admin"?"Administrador":"Cajero"}${u.tiene2fa?" · 🔐 2 pasos":""}</div></div>
+        <div class="detalle">${esc(u.correo)} · ${u.rol==="admin"?"Administrador 👑":"Cajero"}${u.sucursalId?" · 🏪 "+esc(sucursalDe(u.sucursalId)?.nombre||"Sucursal"):""}${u.tiene2fa?" · 🔐 2 pasos":""}</div></div>
       </div>
       <div class="acciones">
         <button class="btn sec" onclick="cambiarRolUsuario(${u.id},'${u.rol==="admin"?"cajero":"admin"}',${u.activo?1:0})">
           ${u.rol==="admin"?"Pasar a cajero":"Pasar a administrador"}</button>
+        ${u.rol!=="admin"?`<button class="btn sec" onclick="abrirSucursalUsuario(${u.id})">🏪 Sucursal</button>`:""}
         <button class="btn sec" onclick="cambiarRolUsuario(${u.id},'${u.rol}',${u.activo?0:1})">
           ${u.activo?"⏸️ Desactivar":"▶️ Activar"}</button>
         <button class="btn sec" onclick="abrirRestablecerClave(${u.id})">🔑 Nueva contraseña</button>
@@ -4473,11 +4565,25 @@ function pintarUsuarios(error){
       <button class="btn sec" onclick="abrirAjustes()">← Ajustes</button>
     </div>`);
 }
-async function cambiarRolUsuario(id,rol,activo){
+async function cambiarRolUsuario(id,rol,activo,sucursalId){
   try{
-    await api("usuario_actualizar",{method:"POST",body:{id:id,rol:rol,activo:!!activo}});
+    const u=usuariosLista.find(x=>x.id===id);
+    await api("usuario_actualizar",{method:"POST",body:{id:id,rol:rol,activo:!!activo,
+      sucursalId:sucursalId!==undefined?sucursalId:(u?u.sucursalId||null:null)}});
     abrirUsuarios();
   }catch(e){pintarUsuarios((e&&e.error)||"No se pudo guardar.");}
+}
+function abrirSucursalUsuario(id){
+  const u=usuariosLista.find(x=>x.id===id);
+  abrirModal(`<h3>🏪 Sucursal de ${esc(u?u.nombre:"")}</h3>
+    <div class="desc">Solo verá ventas, catálogo, precios y cuentas de su sucursal.</div>
+    <div class="sucursales-grid">${sucursalesActivas().map(su=>`
+      <button class="tarjeta-sucursal ${u&&u.sucursalId===su.id?"actual":""}"
+        onclick="cambiarRolUsuario(${id},'cajero',${u&&u.activo?1:0},'${su.id}')">
+        <span class="emoji-suc" style="background:${colorSeguro(su.colorSuave)}">${esc(su.emoji||"🏪")}</span>
+        <div class="nombre-suc">${esc(su.nombre)} ${u&&u.sucursalId===su.id?"✅":""}</div>
+      </button>`).join("")}</div>
+    <div class="acciones"><button class="btn sec" onclick="abrirUsuarios()">Cancelar</button></div>`);
 }
 function abrirUsuarioNuevo(error){
   abrirModal(`<h3>👥 Usuario nuevo</h3>
@@ -4497,6 +4603,10 @@ function abrirUsuarioNuevo(error){
       <button class="chip ${usuarioForm.rol==="cajero"?"sel":""}" onclick="usuarioForm.rol='cajero';abrirUsuarioNuevo()">🧑‍💼 Cajero</button>
       <button class="chip ${usuarioForm.rol==="admin"?"sel":""}" onclick="usuarioForm.rol='admin';abrirUsuarioNuevo()">👑 Administrador</button>
     </div>
+    ${usuarioForm.rol!=="admin"?`<label class="campo">🏪 Sucursal del usuario</label>
+    <div class="chips">${sucursalesActivas().map(su=>
+      `<button class="chip ${usuarioForm.sucursalId===su.id?"sel":""}"
+        onclick="usuarioForm.sucursalId='${su.id}';abrirUsuarioNuevo()">${esc(su.emoji||"🏪")} ${esc(su.nombre)}</button>`).join("")}</div>`:""}
     ${error?`<div class="aviso">${esc(error)}</div>`:""}
     <div class="acciones">
       <button class="btn sec" onclick="abrirUsuarios()">Cancelar</button>
@@ -4506,7 +4616,7 @@ function abrirUsuarioNuevo(error){
 async function guardarUsuarioNuevo(){
   try{
     await api("usuario_crear",{method:"POST",body:usuarioForm});
-    usuarioForm={nombre:"",correo:"",clave:"",rol:"cajero"};
+    usuarioForm={nombre:"",correo:"",clave:"",rol:"cajero",sucursalId:""};
     abrirUsuarios();
   }catch(e){abrirUsuarioNuevo((e&&e.error)||"No se pudo crear.");}
 }
@@ -4686,12 +4796,19 @@ function normalizarDatos(d){
     telefono:"",redes:"",anchoTicket:80,facturarSolo:false},d.negocio||{});
   d.negocio.facturarSolo=!!d.negocio.facturarSolo;
   d.clientes.forEach(c=>{if(c.puntos===undefined)c.puntos=0;c.telefono=c.telefono||"";});
+  const primeraSucursal=d.sucursales[0]?.id||null;
   d.productos.forEach(p=>{
+    if(!p.sucursalId)p.sucursalId=primeraSucursal;
+    if(!Array.isArray(p.precios)||!p.precios.length)
+      p.precios=Number(p.precio)>0?[Number(p.precio)]:[];
+    p.precios=[...new Set(p.precios.map(Number).filter(x=>x>0))].slice(0,6);
     p.costo=Number(p.costo)||0;p.precioMayoreo=Number(p.precioMayoreo)||0;
     p.stockMinimo=p.stockMinimo===undefined?3:Math.max(0,Math.floor(Number(p.stockMinimo)||0));
     if(!p.stockSucursales||typeof p.stockSucursales!=="object")p.stockSucursales={};
   });
-  d.sucursales.forEach(s=>{s.serie=s.serie||"";});
+  d.cuentas.forEach(c=>{if(!c.sucursalId)c.sucursalId=primeraSucursal;});
+  d.sucursales.forEach(s=>{s.serie=s.serie||"";
+    s.facturacomSerieId=Number(s.facturacomSerieId)>0?Number(s.facturacomSerieId):null;});
   return d;
 }
 const stockEn=(p,sucId)=>{
@@ -4999,7 +5116,7 @@ function pintarReportes(){
 let ajusteEstado={productoId:null,sucursalId:null,nuevo:"",motivo:"Conteo físico"};
 function abrirInventario(){
   const suc=sucursalActual();
-  const productos=datos.productos.filter(p=>p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined);
+  const productos=productosSucursalActual().filter(p=>p.tipo==="producto"&&p.stock!==null&&p.stock!==undefined);
   const bajos=productos.filter(p=>(stockEn(p,suc?suc.id:null)??0)<=(p.stockMinimo??3));
   abrirModal(`<h3>🏪 Inventario · ${esc(suc?suc.nombre:"Matriz")}</h3>
     <div class="desc">${bajos.length?`⚠️ <b>${bajos.length} producto(s) en stock bajo o agotado.</b>`:"✅ Todo con existencia sana."}
@@ -5224,7 +5341,7 @@ function serieSucursal(sucursalId){
 }
 function crearDocumentoFiscal(tipo,base){
   const factura=Object.assign({
-    id:uid(),idempotencyKey:uid()+uid(),folio:"F-"+String(datos.folioFactura++).padStart(4,"0"),
+    id:uid(),idempotencyKey:uid()+uid(),folio:siguienteFolioSucursal("facturas",base.sucursalId,"F-"),
     fecha:hoy(),creada:Date.now(),estado:"timbrada",demo:true,tipoDocumento:tipo,
     emisor:{...datos.emisor},uuid:"DEMO-"+uid().toUpperCase()+"-"+uid().toUpperCase(),
     formaPago:"Por definir",formaPagoSat:"99",metodoPago:"PUE",notas:"",folioSustituido:""
@@ -5232,7 +5349,7 @@ function crearDocumentoFiscal(tipo,base){
   datos.facturas.push(factura);return factura;
 }
 function facturaGlobal(periodo){
-  const ventas=datos.ventas.filter(v=>v.estado!=="cancelada"&&!v.facturada&&
+  const ventas=ventasSucursalActual().filter(v=>v.estado!=="cancelada"&&!v.facturada&&
     !v.clienteId&&enPeriodo(v.fecha,periodo));
   if(!ventas.length){
     abrirModal(`<div class="centrado"><div style="font-size:52px">👥</div>

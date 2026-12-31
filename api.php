@@ -120,6 +120,56 @@ function abrirSesionUsuario(array $u): void {
     $_SESSION['usuario'] = $u;
 }
 function esAdmin(array $u): bool { return rolNormalizado($u['rol'] ?? null) === 'admin'; }
+function sucursalUsuario(array $u): string {
+    return esAdmin($u) ? '' : trim((string)($u['sucursalId'] ?? ''));
+}
+// Usuario de sucursal: solo ve/operar lo de su sucursal. Admin ve todo.
+function filtrarEstadoSucursal(array $estado, array $u): array {
+    $suc = sucursalUsuario($u);
+    if ($suc === '') return $estado;
+    $propio = function ($item) use ($suc) {
+        return is_array($item) && (string)($item['sucursalId'] ?? '') === $suc;
+    };
+    if (isset($estado['sucursales']) && is_array($estado['sucursales'])) {
+        $estado['sucursales'] = array_values(array_filter($estado['sucursales'],
+            function ($x) use ($suc) { return is_array($x) && (string)($x['id'] ?? '') === $suc; }));
+    }
+    foreach (['productos','cuentas','ventas','facturas','cotizaciones',
+              'devoluciones','apartados','cortes','movimientosCaja','kardex'] as $col) {
+        if (isset($estado[$col]) && is_array($estado[$col])) {
+            $estado[$col] = array_values(array_filter($estado[$col], $propio));
+        }
+    }
+    $ventasPropias = [];
+    foreach (($estado['ventas'] ?? []) as $v) {
+        if (is_array($v) && isset($v['id'])) $ventasPropias[(string)$v['id']] = true;
+    }
+    if (isset($estado['abonos']) && is_array($estado['abonos'])) {
+        $estado['abonos'] = array_values(array_filter($estado['abonos'],
+            function ($a) use ($suc, $ventasPropias) {
+                return is_array($a) && ((string)($a['sucursalId'] ?? '') === $suc
+                    || isset($ventasPropias[(string)($a['ventaId'] ?? '')]));
+            }));
+    }
+    $estado['sucursalActualId'] = $suc;
+    if (isset($estado['foliosPorSucursal']) && is_array($estado['foliosPorSucursal'])) {
+        $estado['foliosPorSucursal'] = isset($estado['foliosPorSucursal'][$suc])
+            ? [$suc => $estado['foliosPorSucursal'][$suc]] : [];
+    }
+    return $estado;
+}
+function siguienteFolioSucursal(array $estado, string $coleccion, string $sucursalId, string $prefijo): string {
+    $usados = []; $cuenta = 0;
+    foreach (($estado[$coleccion] ?? []) as $item) {
+        if (!is_array($item)) continue;
+        if ((string)($item['sucursalId'] ?? '') !== $sucursalId) continue;
+        $cuenta++;
+        $usados[(string)($item['folio'] ?? '')] = true;
+    }
+    $n = $cuenta + 1;
+    while (isset($usados[$prefijo . str_pad((string)$n, 4, '0', STR_PAD_LEFT)])) $n++;
+    return $prefijo . str_pad((string)$n, 4, '0', STR_PAD_LEFT);
+}
 function exigirAdmin(): array {
     $u = exigirSesion();
     if (!esAdmin($u)) errorJson('Solo un administrador puede hacer esto.', 403);
@@ -428,6 +478,17 @@ function crearTablasSeguridad(PDO $pdo): void {
     try {
         $pdo->exec("ALTER TABLE usuarios MODIFY rol ENUM('admin','cajero','facturista') NOT NULL DEFAULT 'cajero'");
     } catch (Throwable $e) { /* tabla aún no existe o ya está */ }
+    // Usuario asignado a una sucursal (id externo del estado); admin = NULL.
+    try {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'usuarios'
+               AND COLUMN_NAME = 'sucursal_ext_id'");
+        $stmt->execute();
+        if ((int)$stmt->fetchColumn() === 0) {
+            $pdo->exec("ALTER TABLE usuarios ADD COLUMN sucursal_ext_id VARCHAR(80) NULL");
+        }
+    } catch (Throwable $e) { /* idempotente */ }
 }
 function asegurarSeguridad(PDO $pdo): void {
     static $hecho = false;
@@ -440,7 +501,7 @@ function asegurarSeguridad(PDO $pdo): void {
                ('intentos_login','respaldos_estado','usuarios_2fa','codigos_respaldo_2fa')"
         );
         $stmt->execute();
-        if ((int)$stmt->fetchColumn() < 4) crearTablasSeguridad($pdo);
+        crearTablasSeguridad($pdo);
     } catch (Throwable $e) { /* no tumbar la operación principal */ }
 }
 function guardarRespaldo(PDO $pdo, ?string $datosJson, int $version, string $motivo, ?int $usuarioId): void {
@@ -514,10 +575,11 @@ function validarDatos(array $d): void {
         foreach ($d[$clave] as $item) {
             $folio = is_array($item) ? (string)($item['folio'] ?? '') : '';
             if ($folio === '') continue;
-            if (isset($vistos[$folio])) {
+            $llave = (string)($item['sucursalId'] ?? '') . '|' . $folio;
+            if (isset($vistos[$llave])) {
                 errorJson('Folio repetido en ' . $clave . ': ' . $folio . '. Recarga para sincronizar.', 409);
             }
-            $vistos[$folio] = true;
+            $vistos[$llave] = true;
         }
     }
 }
@@ -1305,8 +1367,10 @@ function armarPayloadFacturama(array $factura, array $emisor, string $modo): arr
         $sumaTotal = r2f($sumaTotal + $total);
         $unidad = trim((string)($it['unidad'] ?? 'H87 · Pieza'));
         $claveUnidad = trim(explode('·', $unidad)[0]) ?: 'H87';
+        if ($esPublico) { $unidad = 'ACT · Actividad'; $claveUnidad = 'ACT'; }
         $concepto = [
-            'ProductCode' => trim((string)($it['clave'] ?? '')) ?: '01010101',
+            'ProductCode' => $esPublico ? '01010101'
+                : (trim((string)($it['clave'] ?? '')) ?: '01010101'),
             'Description' => mb_substr(trim((string)($it['nombre'] ?? 'Concepto')), 0, 1000),
             'Unit' => $unidad,
             'UnitCode' => $claveUnidad,
@@ -1863,7 +1927,7 @@ try {
                 }
             }
             $stmt = $pdo->prepare(
-                'SELECT id, nombre, correo, clave_hash, rol FROM usuarios WHERE correo = ? AND activo = 1'
+                'SELECT id, nombre, correo, clave_hash, rol, sucursal_ext_id FROM usuarios WHERE correo = ? AND activo = 1'
             );
             $stmt->execute([$correo]);
             $u = $stmt->fetch();
@@ -2114,6 +2178,7 @@ try {
                 migrarNormalizadoSiFalta($pdo, (int)$u['id']);
                 [$estado, $version] = estadoActualServidor($pdo);
                 if (is_array($estado) && !esAdmin($u)) $estado = ocultarCostos($estado);
+                if (is_array($estado)) $estado = filtrarEstadoSucursal($estado, $u);
                 responder(['ok' => true, 'datos' => $estado, 'version' => $version]);
             }
             if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -2124,6 +2189,30 @@ try {
                 validarDatos($in['datos']);
                 validarTamanos($in['datos']);
                 migrarNormalizadoSiFalta($pdo, (int)$u['id']);
+                $sucU = sucursalUsuario($u);
+                if ($sucU !== '') {
+                    // El usuario de sucursal manda solo su parte: se fusiona
+                    // sobre el estado completo para no borrar otras sucursales.
+                    [$completo] = estadoActualServidor($pdo);
+                    if (is_array($completo)) {
+                        foreach (['productos','cuentas','ventas','facturas','cotizaciones',
+                                  'devoluciones','apartados','cortes','movimientosCaja','kardex'] as $col) {
+                            $otros = array_values(array_filter($completo[$col] ?? [],
+                                function ($x) use ($sucU) {
+                                    return !is_array($x) || (string)($x['sucursalId'] ?? '') !== $sucU;
+                                }));
+                            $propios = array_values(array_filter($in['datos'][$col] ?? [],
+                                function ($x) use ($sucU) {
+                                    return is_array($x) && (string)($x['sucursalId'] ?? '') === $sucU;
+                                }));
+                            $completo[$col] = array_merge($otros, $propios);
+                        }
+                        if (isset($in['datos']['foliosPorSucursal'][$sucU])) {
+                            $completo['foliosPorSucursal'][$sucU] = $in['datos']['foliosPorSucursal'][$sucU];
+                        }
+                        $in['datos'] = $completo;
+                    }
+                }
                 $nueva = guardarEstadoTransaccional(
                     $pdo, $in['datos'], (int)($in['version'] ?? -1), $u, 'guardar');
                 responder(['ok' => true, 'version' => $nueva]);
@@ -2156,8 +2245,17 @@ try {
                     if (!isset($op['item']) || !is_array($op['item'])) {
                         errorJson('Configuración no válida.');
                     }
-                    foreach ($op['item'] as $clave => $valor) {
-                        if (!isset($mapa[$clave])) $estado[$clave] = $valor;
+                    $sucU = sucursalUsuario($u);
+                    if ($sucU !== '') {
+                        if (isset($op['item']['foliosPorSucursal'][$sucU])) {
+                            $estado['foliosPorSucursal'][$sucU] =
+                                $op['item']['foliosPorSucursal'][$sucU];
+                        }
+                        $estado['sucursalActualId'] = $sucU;
+                    } else {
+                        foreach ($op['item'] as $clave => $valor) {
+                            if (!isset($mapa[$clave])) $estado[$clave] = $valor;
+                        }
                     }
                     continue;
                 }
@@ -2169,6 +2267,23 @@ try {
                 foreach ($lista as $i => $item) {
                     if (is_array($item) && (string)($item['id'] ?? '') === $id) {
                         $indice = $i; break;
+                    }
+                }
+                $sucU = sucursalUsuario($u);
+                if ($sucU !== '') {
+                    if ($entidad === 'sucursales') {
+                        errorJson('Tu usuario es de una sucursal: no puede cambiar sucursales.', 403);
+                    }
+                    $conSucursal = ['productos','cuentas','ventas','facturas','cotizaciones',
+                                    'devoluciones','apartados','cortes','movimientosCaja','kardex'];
+                    if (in_array($entidad, $conSucursal, true)) {
+                        $itemOp = is_array($op['item'] ?? null) ? $op['item'] : null;
+                        $sucItem = $itemOp !== null
+                            ? (string)($itemOp['sucursalId'] ?? '')
+                            : (string)($lista[$indice]['sucursalId'] ?? '');
+                        if ($sucItem !== $sucU) {
+                            errorJson('Tu usuario solo puede operar su sucursal.', 403);
+                        }
                     }
                 }
                 if (($op['item'] ?? null) === null) {
@@ -2232,14 +2347,15 @@ try {
                 $item['idempotencyKey'] = $claveIdem;
             }
             if (empty($item['id'])) $item['id'] = bin2hex(random_bytes(8));
-            // Folio generado en servidor si no viene (serie por sucursal).
-            $contadores = ['ventas' => ['folioVenta', 'V-'],
-                           'facturas' => ['folioFactura', 'F-']];
+            // Folio por sucursal: cada sucursal arranca en V-0001 / F-0001.
+            $sucU = sucursalUsuario($u);
+            if ($sucU !== '' && in_array($coleccion, ['ventas','facturas'], true)) {
+                $item['sucursalId'] = $sucU;
+            }
+            $contadores = ['ventas' => 'V-', 'facturas' => 'F-'];
             if (isset($contadores[$coleccion]) && empty($item['folio'])) {
-                [$claveContador, $prefijo] = $contadores[$coleccion];
-                $siguiente = max(1, (int)num($estado[$claveContador] ?? 1));
-                $item['folio'] = $prefijo . str_pad((string)$siguiente, 4, '0', STR_PAD_LEFT);
-                $estado[$claveContador] = $siguiente + 1;
+                $item['folio'] = siguienteFolioSucursal($estado, $coleccion,
+                    (string)($item['sucursalId'] ?? ''), $contadores[$coleccion]);
             }
             if ($coleccion === 'ventas') {
                 if (empty($item['items']) || !is_array($item['items'])) {
@@ -2336,6 +2452,7 @@ try {
             migrarNormalizadoSiFalta($pdo, (int)$u['id']);
             [$estado, $version] = estadoActualServidor($pdo);
             if (is_array($estado) && !esAdmin($u)) $estado = ocultarCostos($estado);
+            if (is_array($estado)) $estado = filtrarEstadoSucursal($estado, $u);
             responder(['ok' => true, 'entidad' => $nombre,
                        'items' => $estado[$nombre] ?? [],
                        'version' => $version]);
@@ -2539,6 +2656,18 @@ try {
                 if (!esAdmin($u)) errorJson('Solo un administrador puede timbrar de verdad.', 403);
                 if (empty($in['confirmacionProduccion'])) errorJson('Timbrar de verdad tiene validez fiscal: confírmalo explícitamente.', 422);
             }
+            // Serie/lote de timbres por sucursal: el ID se lee del estado
+            // guardado (lo pone el admin en la sucursal), no del cliente.
+            [$estadoTimbre] = estadoActualServidor($pdo);
+            foreach (($estadoTimbre['sucursales'] ?? []) as $sucT) {
+                if (is_array($sucT)
+                    && (string)($sucT['id'] ?? '') === (string)($factura['sucursalId'] ?? '')
+                    && (int)($sucT['facturacomSerieId'] ?? 0) > 0) {
+                    $f['serieId'] = (int)$sucT['facturacomSerieId'];
+                    $f['serieNotaCreditoId'] = (int)$sucT['facturacomSerieId'];
+                    $f['serieComplementoId'] = (int)$sucT['facturacomSerieId'];
+                }
+            }
             [$payload, $errores] = armarPayloadFacturacom($f, $factura, $emisor);
             if ($payload === null) errorJson('Falta ' . implode(', ', $errores) . '.', 422);
             [$http, $json] = facturacomLlamar($f, 'POST', '/v4/cfdi40/create', $payload);
@@ -2673,7 +2802,7 @@ try {
             exigirAdmin();
             asegurarSeguridad($pdo);
             $stmt = $pdo->prepare(
-                'SELECT u.id, u.nombre, u.correo, u.rol, u.activo, u.creado_en,
+                'SELECT u.id, u.nombre, u.correo, u.rol, u.activo, u.creado_en, u.sucursal_ext_id,
                         (SELECT COUNT(*) FROM usuarios_2fa t
                          WHERE t.usuario_id = u.id AND t.activo = 1) AS tiene_2fa
                  FROM usuarios u ORDER BY u.id'
@@ -2683,6 +2812,8 @@ try {
                 $x['id'] = (int)$x['id']; $x['activo'] = (int)$x['activo'];
                 $x['tiene2fa'] = (int)($x['tiene_2fa'] ?? 0) > 0; unset($x['tiene_2fa']);
                 $x['rol'] = rolNormalizado($x['rol']);
+                $x['sucursalId'] = $x['sucursal_ext_id'] ?? null;
+                unset($x['sucursal_ext_id']);
                 return $x;
             }, $stmt->fetchAll());
             responder(['ok' => true, 'usuarios' => $lista]);
@@ -2698,6 +2829,9 @@ try {
             $correo = strtolower(trim((string)($in['correo'] ?? '')));
             $clave = (string)($in['clave'] ?? '');
             $rol = (($in['rol'] ?? 'cajero') === 'admin') ? 'admin' : 'cajero';
+            $sucursalId = $rol === 'admin' ? null
+                : (trim((string)($in['sucursalId'] ?? '')) ?: null);
+            if ($sucursalId !== null && strlen($sucursalId) > 80) errorJson('Sucursal no válida.');
             if ($nombre === '' || strlen($nombre) > 120 || !filter_var($correo, FILTER_VALIDATE_EMAIL)) {
                 errorJson('Escribe el nombre y un correo válido.');
             }
@@ -2706,9 +2840,9 @@ try {
             $stmt->execute([$correo]);
             if ((int)$stmt->fetchColumn() > 0) errorJson('Ese correo ya tiene usuario.', 409);
             $stmt = $pdo->prepare(
-                'INSERT INTO usuarios (nombre, correo, clave_hash, rol) VALUES (?, ?, ?, ?)'
+                'INSERT INTO usuarios (nombre, correo, clave_hash, rol, sucursal_ext_id) VALUES (?, ?, ?, ?, ?)'
             );
-            $stmt->execute([$nombre, $correo, password_hash($clave, PASSWORD_DEFAULT), $rol]);
+            $stmt->execute([$nombre, $correo, password_hash($clave, PASSWORD_DEFAULT), $rol, $sucursalId]);
             auditar($pdo, (int)$u['id'], 'usuario_crear', 'usuarios',
                     ['correo' => $correo, 'rol' => $rol]);
             responder(['ok' => true, 'id' => (int)$pdo->lastInsertId()]);
@@ -2721,7 +2855,7 @@ try {
             asegurarSeguridad($pdo);
             $in = cuerpoJson();
             $id = (int)($in['id'] ?? 0);
-            $stmt = $pdo->prepare('SELECT id, nombre, correo, rol, activo FROM usuarios WHERE id = ?');
+            $stmt = $pdo->prepare('SELECT id, nombre, correo, rol, activo, sucursal_ext_id FROM usuarios WHERE id = ?');
             $stmt->execute([$id]);
             $objetivo = $stmt->fetch();
             if (!$objetivo) errorJson('Usuario no encontrado.', 404);
@@ -2739,8 +2873,12 @@ try {
                     errorJson('Debe quedar al menos un administrador activo.', 422);
                 }
             }
-            $stmt = $pdo->prepare('UPDATE usuarios SET rol = ?, activo = ? WHERE id = ?');
-            $stmt->execute([$rol, $activo, $id]);
+            $sucursalId = $rol === 'admin' ? null
+                : (array_key_exists('sucursalId', $in)
+                    ? (trim((string)($in['sucursalId'] ?? '')) ?: null)
+                    : ($objetivo['sucursal_ext_id'] ?? null));
+            $stmt = $pdo->prepare('UPDATE usuarios SET rol = ?, activo = ?, sucursal_ext_id = ? WHERE id = ?');
+            $stmt->execute([$rol, $activo, $sucursalId, $id]);
             auditar($pdo, (int)$u['id'], 'usuario_actualizar', 'usuarios',
                     ['correo' => $objetivo['correo'], 'rol' => $rol, 'activo' => $activo]);
             responder(['ok' => true]);
